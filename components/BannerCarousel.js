@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { memo, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import styles from "@/styles/BannerCarousel.module.css";
+import { useHeroSliders } from "@/lib/useHeroSliders";
 
 /* ---------- Demo content: replace with your own ---------- */
 
@@ -175,7 +176,10 @@ function offsetOf(i, index, n) {
     return o > n / 2 ? o - n : o;
 }
 
-export default function BannerCarousel({ slides = demoSlides, delay = 5000, autoPlay = true, className = "" }) {
+export default function BannerCarousel({ slides: slidesProp, delay = 5000, autoPlay = true, className = "" }) {
+
+    const remote = useHeroSliders({ enabled: slidesProp === undefined });
+    const slides = slidesProp ?? remote.slides;
     const count = slides.length;
     // Repeat the slides so the loop always has cards on both sides.
     const total = count ? count * Math.ceil(7 / count) : 0;
@@ -293,18 +297,39 @@ export default function BannerCarousel({ slides = demoSlides, delay = 5000, auto
                                 onClick={(e) => onCardClick(e, i)}
                             >
                                 {slide.image ? (
-                                    <Image
-                                        className={styles.art}
-                                        src={slide.image}
-                                        alt=""
-                                        fill
-                                        sizes="(max-width: 699px) 100vw, 905px"
-                                        loading={i === 0 ? "eager" : "lazy"}
-                                        draggable={false}
-                                    />
+                                    <>
+                                        {/* Landscape banner: shown on the centre card */}
+                                        <Image
+                                            className={styles.art}
+                                            src={slide.image}
+                                            alt=""
+                                            fill
+                                            sizes="(max-width: 699px) 100vw, 905px"
+                                            loading={i === 0 ? "eager" : "lazy"}
+                                            draggable={false}
+                                            style={{ opacity: isActive || !slide.sideImage ? 1 : 0, transition: "opacity .4s" }}
+                                        />
+                                        {/* Portrait art: shown on the side cards */}
+                                        {slide.sideImage && (
+                                            <Image
+                                                className={styles.art}
+                                                src={slide.sideImage}
+                                                alt=""
+                                                fill
+                                                sizes="260px"
+                                                loading="lazy"
+                                                draggable={false}
+                                                style={{ opacity: isActive ? 0 : 1, transition: "opacity .4s" }}
+                                            />
+                                        )}
+                                    </>
                                 ) : (
                                     <Artwork className={styles.art} scene={slide.scene ?? "ronin"} />
                                 )}
+
+                                {/* Portrait art already has the title baked in, so skip the text label */}
+                                {!slide.sideImage && <div className={styles.sideTitle}>{slide.title}</div>}
+                                
                                 <div className={styles.sideTitle}>{slide.title}</div>
                                 <div className={styles.content}>
                                     <span className={styles.tag}>{slide.tag}</span>
