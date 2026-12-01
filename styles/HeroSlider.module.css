@@ -1,0 +1,49 @@
+/*
+ * Scoped to the hero. The old <style> tag used global .swiper-button-* selectors,
+ * which restyled every Swiper on the site and was re-injected on every render.
+ */
+
+.hero :global(.swiper-button-prev),
+.hero :global(.swiper-button-next) {
+    width: 44px;
+    height: 44px;
+    color: #fff;
+    border-radius: 9999px;
+    background: rgba(0, 0, 0, 0.35);
+    transition: background-color 0.2s;
+}
+
+.hero :global(.swiper-button-prev:hover),
+.hero :global(.swiper-button-next:hover) {
+    background: rgba(0, 0, 0, 0.7);
+}
+
+.hero :global(.swiper-button-prev)::after,
+.hero :global(.swiper-button-next)::after {
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.hero :global(.swiper-pagination-bullet) {
+    width: 8px;
+    height: 8px;
+    margin: 0 4px !important;
+    background: #fff;
+    opacity: 0.6;
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.4);
+    transition: width 0.25s, opacity 0.25s;
+}
+
+.hero :global(.swiper-pagination-bullet-active) {
+    width: 24px;
+    border-radius: 9999px;
+    opacity: 1;
+}
+
+@media (max-width: 767px) {
+
+    .hero :global(.swiper-button-prev),
+    .hero :global(.swiper-button-next) {
+        display: none;
+    }
+}

@@ -8,7 +8,8 @@ import { ChevronDown, Heart, ShoppingCart } from "lucide-react";
 import useCurrency from "@/hook/useCurrency";
 import useFavorites from "@/hook/useFavorites";
 import { addToCart } from "@/store/cartSlice";
-import ProductCard, { ProductCardSkeleton } from "@/components/ProductCard";
+import ProductCard from "@/components/ProductCard";
+import ProductSkeleton from "@/components/ProductSkeleton";
 
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                    */
@@ -278,7 +279,7 @@ export default function FavoritesPage() {
         body = (
             <div className={GRID} aria-busy="true">
                 {Array.from({ length: 8 }).map((_, index) => (
-                    <ProductCardSkeleton key={index} />
+                    <ProductSkeleton key={index} />
                 ))}
             </div>
         );
