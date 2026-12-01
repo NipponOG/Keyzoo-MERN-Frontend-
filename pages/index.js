@@ -9,7 +9,7 @@ import RecentlyViewed from '@/components/RecentlyViewed';
 import AdBannerSection from '@/components/AdBannerSection';
 import ScrollToTopButton from "@/components/ScrollToTopButton";
 import Head from 'next/head';
-import { fetchFromStrapi } from "@/lib/strapi";
+import BannerCarousel, { CategoryTiles } from "../components/BannerCarousel";
 
 const HomeHero = ({ siteSeo }) => {
   console.log("siteSeo", siteSeo);
@@ -36,7 +36,10 @@ const HomeHero = ({ siteSeo }) => {
       {/* Homepage content */}
 
       <div className="px-4 md:px-10 py-8">
-        <HomeBanner />
+        <section style={{ padding: "16px 0 0" }}>
+          <BannerCarousel />
+          <CategoryTiles />
+        </section>
         {/* <RecentlyViewed /> */}
         <ProductCarousel />
         <PlatformSlider />
