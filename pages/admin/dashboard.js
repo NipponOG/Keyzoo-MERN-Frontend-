@@ -31,7 +31,8 @@ import ClearCacheModal from "@/components/dashboard/ClearCacheModal";
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Add02Icon, Wrench01Icon, Home01Icon } from '@hugeicons/core-free-icons';
 
-import HeroBannerManager from "@/components/admin/HeroBannerManager";
+import HeroSliderManager from "@/components/admin/HeroSliderManager";
+import CategoryTilesManager from "@/components/admin/CategoryTilesManager";
 import GameBannerManager from "@/components/admin/GameBannerManager";
 import PromoBannerManager from "@/components/admin/PromoBannerManager";
 import CategoryBannerManager from "@/components/admin/CategoryBannerManager";
@@ -1129,7 +1130,7 @@ const dashboard = () => {
                                             type="button"
                                             onClick={() => {
                                                 setHomePageMenuOpen(false);
-                                                setHomePageSection("hero-banners");
+                                                setHomePageSection("hero-sliders");
                                             }}
                                             className="
                     flex
@@ -1147,7 +1148,37 @@ const dashboard = () => {
                     hover:text-white
                 "
                                         >
-                                            <span>Hero Banners</span>
+                                            <span>Hero Sliders</span>
+
+                                            <span className="text-gray-600">
+                                                →
+                                            </span>
+                                        </button>
+
+                                        {/* Category Tiles */}
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setHomePageMenuOpen(false);
+                                                setHomePageSection("category-tiles");
+                                            }}
+                                            className="
+                    flex
+                    w-full
+                    items-center
+                    justify-between
+                    rounded-xl
+                    px-3
+                    py-2.5
+                    text-left
+                    text-sm
+                    text-gray-300
+                    transition
+                    hover:bg-white/5
+                    hover:text-white
+                "
+                                        >
+                                            <span>Category Tiles</span>
 
                                             <span className="text-gray-600">
                                                 →
@@ -2473,7 +2504,7 @@ shadow-lg
                     clearing={clearingCache}
                 />
 
-                {homePageSection === "hero-banners" && (
+                {homePageSection === "hero-sliders" && (
                     <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
                         <div className="relative max-h-[90vh] w-full max-w-6xl overflow-y-auto rounded-2xl border border-white/10 bg-[#111111] shadow-2xl">
 
@@ -2486,7 +2517,27 @@ shadow-lg
                             </button>
 
                             <div className="p-6">
-                                <HeroBannerManager />
+                                <HeroSliderManager />
+                            </div>
+
+                        </div>
+                    </div>
+                )}
+
+                {homePageSection === "category-tiles" && (
+                    <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+                        <div className="relative max-h-[90vh] w-full max-w-6xl overflow-y-auto rounded-2xl border border-white/10 bg-[#111111] shadow-2xl">
+
+                            <button
+                                type="button"
+                                onClick={() => setHomePageSection(null)}
+                                className="absolute right-5 top-5 z-10 text-gray-500 transition hover:text-white"
+                            >
+                                ✕
+                            </button>
+
+                            <div className="p-6">
+                                <CategoryTilesManager />
                             </div>
 
                         </div>

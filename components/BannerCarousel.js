@@ -329,7 +329,7 @@ export default function BannerCarousel({ slides: slidesProp, delay = 5000, autoP
 
                                 {/* Portrait art already has the title baked in, so skip the text label */}
                                 {!slide.sideImage && <div className={styles.sideTitle}>{slide.title}</div>}
-                                
+
                                 <div className={styles.sideTitle}>{slide.title}</div>
                                 <div className={styles.content}>
                                     <span className={styles.tag}>{slide.tag}</span>
@@ -413,20 +413,114 @@ const ICONS = {
     bolt: "M72 12L30 74h30l-8 44 48-66H68z",
 };
 
-export function CategoryTiles({ tiles = demoTiles, className = "" }) {
+const DEFAULT_TILE_COLORS = ["#7b1fa2", "#e0448a"];
+
+export function CategoryTiles({ tiles: tilesProp, className = "" }) {
+
+    const [fetchedTiles, setFetchedTiles] = useState([]);
+    const [loading, setLoading] = useState(tilesProp === undefined);
+
+    useEffect(() => {
+        // If tiles are supplied through props, don't fetch from the API.
+        if (tilesProp !== undefined) {
+            setLoading(false);
+            return;
+        }
+
+        const controller = new AbortController();
+
+        async function fetchCategoryTiles() {
+            try {
+                setLoading(true);
+
+                const apiUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
+
+                if (!apiUrl) {
+                    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
+                }
+
+                const response = await fetch(
+                    `${apiUrl}/category-tiles`,
+                    {
+                        method: "GET",
+                        signal: controller.signal,
+                        headers: {
+                            Accept: "application/json",
+                        },
+                    }
+                );
+
+                if (!response.ok) {
+                    throw new Error(
+                        `Failed to fetch category tiles (${response.status}).`
+                    );
+                }
+
+                const result = await response.json();
+
+                if (!result?.success || !Array.isArray(result.data)) {
+                    throw new Error("Invalid category tiles API response.");
+                }
+
+                const normalizedTiles = result.data.map((tile) => ({
+                    id: tile._id,
+                    name: tile.name,
+                    label: tile.label,
+                    href: tile.link || "#",
+                    colors:
+                        Array.isArray(tile.colors) && tile.colors.length === 2
+                            ? tile.colors
+                            : DEFAULT_TILE_COLORS,
+                    icon: ICONS[tile.icon] ? tile.icon : "gift",
+                }));
+
+                if (!controller.signal.aborted) {
+                    setFetchedTiles(normalizedTiles);
+                }
+            } catch (error) {
+                if (error.name !== "AbortError") {
+                    console.error("Failed to fetch category tiles:", error);
+                    setFetchedTiles([]);
+                }
+            } finally {
+                if (!controller.signal.aborted) {
+                    setLoading(false);
+                }
+            }
+        }
+
+        fetchCategoryTiles();
+
+        return () => controller.abort();
+    }, [tilesProp]);
+
+    const tiles = tilesProp ?? fetchedTiles;
+
+    if (loading || !tiles.length) {
+        return null;
+    }
+
     return (
-        <nav className={`${styles.tiles} ${className}`} aria-label="Categories">
+        <nav
+            className={`${styles.tiles} ${className}`}
+            aria-label="Categories"
+        >
             {tiles.map((tile) => (
                 <Link
-                    key={tile.name}
-                    href={tile.href}
+                    key={tile.id || tile._id || tile.name}
+                    href={tile.href || tile.link || "#"}
                     className={styles.tile}
-                    style={{ "--a": tile.colors[0], "--b": tile.colors[1] }}
+                    style={{
+                        "--a": tile.colors?.[0] || DEFAULT_TILE_COLORS[0],
+                        "--b": tile.colors?.[1] || DEFAULT_TILE_COLORS[1],
+                    }}
                 >
                     <b>{tile.name}</b>
+
                     <svg viewBox="0 0 130 130" aria-hidden="true">
-                        <path d={ICONS[tile.icon]} />
+                        <path d={ICONS[tile.icon] || ICONS.gift} />
                     </svg>
+
                     <span>{tile.label}</span>
                 </Link>
             ))}
