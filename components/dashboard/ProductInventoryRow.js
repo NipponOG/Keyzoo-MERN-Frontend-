@@ -1,344 +1,199 @@
+import { memo } from "react";
 import Image from "next/image";
-import { getStrapiMedia } from "@/lib/getStrapiMedia";
-import {
-    FiEdit2,
-    FiUpload,
-    FiEye,
-    FiEyeOff,
-    FiTrash2,
-} from "react-icons/fi";
+import { FiEdit2, FiUpload, FiEye, FiEyeOff, FiTrash2 } from "react-icons/fi";
 
-export default function ProductInventoryRow({ product, onUpload, onView, onEdit, onDelete, onToggleVisibility, selected, onSelect }) {
+/* Anything that does not depend on props is created once, outside the component. */
 
-    const imgUrl = product.image || "https://ucarecdn.com/bf23af89-1cea-415c-8046-053a2b6fb0dd/";
+const FALLBACK_IMAGE = "https://ucarecdn.com/bf23af89-1cea-415c-8046-053a2b6fb0dd/";
+const LOW_STOCK_LIMIT = 5;
 
-    const availableKeys = Number(product.availableKeys || 0);
-    const soldKeys = Number(product.soldKeys || 0);
-    const totalKeys = Number(
-        product.totalKeys || (availableKeys + soldKeys)
-    );
-    const isAvailable = product.available === true;
+const STOCK = {
+    Healthy: { text: "text-green-400", badge: "bg-green-500/15 text-green-400", bar: "bg-green-500" },
+    "Low Stock": { text: "text-yellow-400", badge: "bg-yellow-500/15 text-yellow-400", bar: "bg-yellow-500" },
+    "Out of Stock": { text: "text-red-400", badge: "bg-red-500/15 text-red-400", bar: "bg-red-500" },
+};
 
-    const stockStatus =
-        product.stockStatus ||
-        (availableKeys === 0
-            ? "Out of Stock"
-            : availableKeys <= 5
-                ? "Low Stock"
-                : "Healthy");
+const nf = new Intl.NumberFormat("en-IN");
 
-    const progress =
-        totalKeys > 0
-            ? Math.round((availableKeys / totalKeys) * 100)
-            : 0;
+function getStockStatus(product, available) {
+    if (product.stockStatus && STOCK[product.stockStatus]) return product.stockStatus;
+    if (available === 0) return "Out of Stock";
+    return available <= LOW_STOCK_LIMIT ? "Low Stock" : "Healthy";
+}
 
-    const statusConfig = {
-        Healthy: {
-            label: "Healthy",
-            className:
-                "bg-green-500/15 text-green-400 uppercase",
-        },
+const btn =
+    "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400";
 
-        "Low Stock": {
-            label: "Low Stock",
-            className:
-                "bg-yellow-500/15 text-yellow-400 uppercase",
-        },
-
-        "Out of Stock": {
-            label: "Out of Stock",
-            className:
-                "bg-red-500/15 text-red-400 uppercase",
-        },
-    };
-
-    const currentStatus =
-        statusConfig[stockStatus] ||
-        statusConfig["Out of Stock"];
-
+function Stat({ label, value, tone = "text-white" }) {
     return (
-
-        <div className="rounded-2xl border border-[#2b2b2b] bg-[#1b1b1b] p-6">
-            <div className="mb-4 flex items-center gap-3">
-                <input
-                    type="checkbox"
-                    checked={selected}
-                    onChange={() => onSelect(product._id)}
-                    className="h-4 w-4 cursor-pointer accent-indigo-500"
-                />
-
-                <span className="text-sm text-gray-400">
-                    Select product
-                </span>
-            </div>
-
-            <div className="flex flex-col xl:flex-row gap-8">
-
-                {/* LEFT */}
-
-                {/* <div className="flex gap-5 min-w-[360px]"> */}
-                <div className="flex gap-5 basis-[520px] flex-shrink-0">
-
-                    <Image
-                        src={imgUrl}
-                        alt={product.title}
-                        width={110}
-                        height={150}
-                        className="rounded-xl object-center"
-                    />
-
-                    <div className="flex flex-col justify-between">
-
-                        <div>
-
-                            <div className="flex items-start gap-3">
-                                <h2 className="text-lg font-semibold leading-7 line-clamp-2">
-                                    {product.title}
-                                </h2>
-
-                                <span
-                                    className={`mt-1 flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wide ${product.status === "published"
-                                        ? "bg-green-500/15 text-green-400"
-                                        : "bg-red-500/15 text-red-400"
-                                        }`}
-                                >
-                                    <span
-                                        className={`w-1.5 h-1.5 rounded-full ${product.status === "published"
-                                            ? "bg-green-400"
-                                            : "bg-red-400"
-                                            }`}
-                                    />
-
-                                    {product.status === "published"
-                                        ? "Live"
-                                        : "Hidden"}
-                                </span>
-
-                                <span
-                                    className={`mt-1 flex items-center gap-1.5 shrink-0 px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wide ${product.status === "published"
-                                        ? "bg-green-500/15 text-green-400"
-                                        : "bg-red-500/15 text-red-400"
-                                        }`}
-                                >
-                                    {isAvailable ? "Available" : "Unavailable"}
-                                </span>
-                            </div>
-
-                            <div className="flex flex-wrap gap-2 mt-3">
-
-                                <span className="px-3 py-1 rounded-full bg-blue-500/15 text-blue-400 text-xs uppercase">
-                                    {product.region || product.card_region}
-                                </span>
-
-                                <span className="px-3 py-1 rounded-full bg-green-500/15 text-green-400 text-xs uppercase">
-                                    {product.workPlatform}
-                                </span>
-
-                                <span className="px-3 py-1 rounded-full bg-white/10 text-gray-300 text-xs">
-                                    {product.item}
-                                </span>
-
-                            </div>
-
-                        </div>
-
-                        <p className="text-sm text-gray-500 mt-5">
-
-                            Product ID : {product._id}
-
-                        </p>
-
-                    </div>
-
-                </div>
-
-                {/* CENTER */}
-
-                <div className="flex-1">
-
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
-
-                        <div>
-
-                            <p className="text-gray-500 text-sm">
-                                Available
-                            </p>
-
-                            <h2 className="text-3xl font-bold text-green-400 mt-2">
-                                {availableKeys}
-                            </h2>
-
-                        </div>
-
-                        <div>
-
-                            <p className="text-gray-500 text-sm">
-                                Sold
-                            </p>
-
-                            <h2 className="text-3xl font-bold text-sky-400 mt-2">
-                                {soldKeys}
-                            </h2>
-
-                        </div>
-
-                        <div>
-
-                            <p className="text-gray-500 text-sm">
-                                Uploaded
-                            </p>
-
-                            <h2 className="text-3xl font-bold text-white mt-2">
-                                {totalKeys}
-                            </h2>
-
-                        </div>
-
-                        <div>
-
-                            <p className="text-gray-500 text-sm">
-                                Status
-                            </p>
-
-                            <div className="mt-3">
-
-                                {/* {status === "Healthy" && (
-                                    <span className="px-3 py-1 rounded-full bg-green-500/15 text-green-400 text-sm">
-                                        Healthy
-                                    </span>
-                                )}
-
-                                {status === "Low Stock" && (
-                                    <span className="px-3 py-1 rounded-full bg-yellow-500/15 text-yellow-400 text-sm">
-                                        Low Stock
-                                    </span>
-                                )}
-
-                                {status === "Out of Stock" && (
-                                    <span className="px-3 py-1 rounded-full bg-red-500/15 text-red-400 text-sm">
-                                        Out of Stock
-                                    </span>
-                                )} */}
-
-                                {/* <span
-                                    className={`px-3 py-1 rounded-full text-sm ${status === "Healthy"
-                                        ? "bg-green-500/15 text-green-400"
-                                        : status === "Low Stock"
-                                            ? "bg-yellow-500/15 text-yellow-400"
-                                            : "bg-red-500/15 text-red-400"
-                                        }`}
-                                >
-                                    {status}
-                                </span> */}
-
-                                <span
-                                    className={`px-3 py-1 rounded-full text-sm ${currentStatus.className}`}
-                                >
-                                    {currentStatus.label}
-                                </span>
-
-                            </div>
-
-                        </div>
-
-                    </div>
-
-                    {/* Progress */}
-
-                    <div className="mt-8">
-
-                        <div className="flex justify-between text-sm text-gray-400 mb-2">
-
-                            <span>Stock Health</span>
-
-                            <span>{progress}%</span>
-
-                        </div>
-
-                        <div className="h-2 rounded-full bg-[#2b2b2b]">
-
-                            <div
-                                className="h-2 rounded-full bg-green-500 transition-all"
-                                style={{
-                                    width: `${progress}%`,
-                                }}
-                            />
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-                {/* RIGHT */}
-
-                <div className="flex xl:flex-col gap-3 xl:min-w-[180px]">
-
-                    <button onClick={onUpload} className="cursor-pointer flex items-center justify-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-sm">
-
-                        <FiUpload />
-
-                        Upload Keys
-
-                    </button>
-
-                    <button onClick={onView} className="cursor-pointer flex items-center justify-center gap-2 rounded-lg bg-[#2b2b2b] hover:bg-[#343434] px-4 py-2 text-sm">
-
-                        <FiEye />
-
-                        View Keys
-
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={onEdit}
-                        className="
-        cursor-pointer
-        flex items-center justify-center gap-2
-        rounded-lg
-        bg-[#2b2b2b]
-        hover:bg-[#343434]
-        px-4 py-2
-        text-sm
-        transition
-    "
-                    >
-                        <FiEdit2 />
-                        Edit Product
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={onToggleVisibility}
-                        className={`cursor-pointer flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm transition ${product.status === "published"
-                            ? "bg-green-500/15 hover:bg-green-500/25 text-green-400"
-                            : "bg-yellow-500/15 hover:bg-yellow-500/25 text-yellow-400"
-                            }`}
-                    >
-                        {product.status === "published" ? (
-                            <FiEye />
-                        ) : (
-                            <FiEyeOff />
-                        )}
-
-                        {product.status === "published"
-                            ? "Live"
-                            : "Hidden"}
-                    </button>
-
-                    <button onClick={onDelete} className="cursor-pointer flex items-center justify-center gap-2 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-400 px-4 py-2 text-sm">
-
-                        <FiTrash2 />
-
-                        Delete
-
-                    </button>
-
-                </div>
-
-            </div>
-
+        <div className="rounded-xl bg-white/[0.03] px-4 py-3">
+            <p className="text-xs text-gray-500">{label}</p>
+            <p className={`mt-1 text-2xl font-bold tabular-nums ${tone}`}>{value}</p>
         </div>
     );
 }
+
+function Pill({ className, children }) {
+    return (
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${className}`}>
+            {children}
+        </span>
+    );
+}
+
+/**
+ * Handlers receive the product, e.g. onEdit(product), onUpload(product).
+ * Old-style handlers that ignore arguments keep working.
+ * For the fastest lists, pass the same function to every row (not a new inline
+ * arrow per row) so memo can skip rows that did not change.
+ */
+function ProductInventoryRow({ product, onUpload, onView, onEdit, onDelete, onToggleVisibility, selected = false, onSelect }) {
+    const available = Math.max(0, Number(product.availableKeys) || 0);
+    const sold = Math.max(0, Number(product.soldKeys) || 0);
+    const total = Number(product.totalKeys) || available + sold;
+
+    const stockStatus = getStockStatus(product, available);
+    const stock = STOCK[stockStatus];
+    const progress = total > 0 ? Math.min(100, Math.round((available / total) * 100)) : 0;
+
+    const isLive = product.status === "published";
+    const isAvailable = product.available === true;
+    const tags = [product.region || product.card_region, product.workPlatform, product.item].filter(Boolean);
+
+    return (
+        // content-visibility: rows scrolled out of view skip layout and paint
+        <article
+            className={`rounded-2xl border bg-[#1b1b1b] p-4 transition-colors [contain-intrinsic-size:auto_220px] [content-visibility:auto] sm:p-5 ${
+                selected ? "border-indigo-500/60 bg-indigo-500/[0.04]" : "border-[#2b2b2b] hover:border-[#3a3a3a]"
+            }`}
+        >
+            <div className="flex flex-col gap-5 xl:flex-row xl:items-center">
+                {/* Product */}
+                <div className="flex min-w-0 gap-4 xl:basis-[460px] xl:shrink-0">
+                    <label className="flex shrink-0 cursor-pointer items-start pt-1">
+                        <input
+                            type="checkbox"
+                            checked={selected}
+                            onChange={() => onSelect?.(product._id)}
+                            aria-label={`Select ${product.title}`}
+                            className="h-4 w-4 cursor-pointer accent-indigo-500"
+                        />
+                    </label>
+
+                    <Image
+                        src={product.image || FALLBACK_IMAGE}
+                        alt=""
+                        width={84}
+                        height={112}
+                        sizes="84px"
+                        className="h-[112px] w-[84px] shrink-0 rounded-xl bg-white/5 object-cover"
+                    />
+
+                    <div className="flex min-w-0 flex-col justify-between">
+                        <div>
+                            <h2 className="line-clamp-2 text-base font-semibold leading-6 text-white">{product.title}</h2>
+
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                                <Pill className={isLive ? "bg-green-500/15 text-green-400" : "bg-red-500/15 text-red-400"}>
+                                    <span className={`h-1.5 w-1.5 rounded-full ${isLive ? "bg-green-400" : "bg-red-400"}`} />
+                                    {isLive ? "Live" : "Hidden"}
+                                </Pill>
+                                <Pill className={isAvailable ? "bg-emerald-500/15 text-emerald-400" : "bg-gray-500/15 text-gray-400"}>
+                                    {isAvailable ? "Available" : "Unavailable"}
+                                </Pill>
+                            </div>
+
+                            {tags.length > 0 && (
+                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                    {tags.map((tag, i) => (
+                                        <span
+                                            key={tag + i}
+                                            className={`rounded-full px-2.5 py-0.5 text-[11px] uppercase ${
+                                                i === 0 ? "bg-blue-500/15 text-blue-400" : "bg-white/10 text-gray-300"
+                                            }`}
+                                        >
+                                            {tag}
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        <p className="mt-2 truncate font-mono text-[11px] text-gray-600" title={product._id}>
+                            ID: {product._id}
+                        </p>
+                    </div>
+                </div>
+
+                {/* Stock */}
+                <div className="min-w-0 flex-1">
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                        <Stat label="Available" value={nf.format(available)} tone="text-green-400" />
+                        <Stat label="Sold" value={nf.format(sold)} tone="text-sky-400" />
+                        <Stat label="Uploaded" value={nf.format(total)} />
+                        <div className="rounded-xl bg-white/[0.03] px-4 py-3">
+                            <p className="text-xs text-gray-500">Status</p>
+                            <span className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-semibold uppercase ${stock.badge}`}>
+                                {stockStatus}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div className="mt-4">
+                        <div className="mb-1.5 flex justify-between text-xs text-gray-400">
+                            <span>Stock health</span>
+                            <span className={`font-medium ${stock.text}`}>{progress}%</span>
+                        </div>
+                        <div
+                            className="h-2 overflow-hidden rounded-full bg-[#2b2b2b]"
+                            role="progressbar"
+                            aria-label="Stock health"
+                            aria-valuenow={progress}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                        >
+                            {/* transform animates on the GPU; width would force a re-layout */}
+                            <div
+                                className={`h-full w-full origin-left rounded-full transition-transform duration-500 ${stock.bar}`}
+                                style={{ transform: `scaleX(${progress / 100})` }}
+                            />
+                        </div>
+                    </div>
+                </div>
+
+                {/* Actions */}
+                <div className="grid grid-cols-2 gap-2 xl:w-[190px] xl:shrink-0 xl:grid-cols-1">
+                    <button type="button" onClick={() => onUpload?.(product)} className={`${btn} bg-indigo-600 text-white hover:bg-indigo-500`}>
+                        <FiUpload aria-hidden="true" /> Upload Keys
+                    </button>
+                    <button type="button" onClick={() => onView?.(product)} className={`${btn} bg-[#2b2b2b] text-gray-200 hover:bg-[#343434]`}>
+                        <FiEye aria-hidden="true" /> View Keys
+                    </button>
+                    <button type="button" onClick={() => onEdit?.(product)} className={`${btn} bg-[#2b2b2b] text-gray-200 hover:bg-[#343434]`}>
+                        <FiEdit2 aria-hidden="true" /> Edit Product
+                    </button>
+                    {/* The label says what the click will do, not the current state */}
+                    <button
+                        type="button"
+                        onClick={() => onToggleVisibility?.(product)}
+                        className={`${btn} ${
+                            isLive ? "bg-yellow-500/15 text-yellow-400 hover:bg-yellow-500/25" : "bg-green-500/15 text-green-400 hover:bg-green-500/25"
+                        }`}
+                    >
+                        {isLive ? <FiEyeOff aria-hidden="true" /> : <FiEye aria-hidden="true" />}
+                        {isLive ? "Hide" : "Publish"}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => onDelete?.(product)}
+                        className={`${btn} col-span-2 bg-red-500/15 text-red-400 hover:bg-red-500/25 xl:col-span-1`}
+                    >
+                        <FiTrash2 aria-hidden="true" /> Delete
+                    </button>
+                </div>
+            </div>
+        </article>
+    );
+}
+
+export default memo(ProductInventoryRow);

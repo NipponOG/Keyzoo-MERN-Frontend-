@@ -1,16 +1,34 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import adminFetch from '@/lib/adminFetch';
+import {
+    memo,
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+} from 'react';
 import dynamic from 'next/dynamic';
-import '@uiw/react-md-editor/markdown-editor.css';
+import adminFetch from '@/lib/adminFetch';
+
+/* -------------------------------------------------------------------------- */
+/*  Lazy markdown editor (heavy: only loaded when it scrolls into view)       */
+/* -------------------------------------------------------------------------- */
 
 const MDEditor = dynamic(
     () => import('@uiw/react-md-editor'),
-    { ssr: false }
+    {
+        ssr: false,
+        loading: () => (
+            <div className="h-[260px] animate-pulse rounded-lg bg-white/5" />
+        ),
+    }
 );
 
-const emptyRequirement = {
+/* -------------------------------------------------------------------------- */
+/*  Constants & pure helpers                                                   */
+/* -------------------------------------------------------------------------- */
+
+const emptyRequirement = () => ({
     os: '',
     processor: '',
     memory: '',
@@ -18,106 +36,51 @@ const emptyRequirement = {
     storage: '',
     sound: '',
     additional_notes: '',
-};
+});
 
-const emptyForm = {
-    title: '',
-    slug: '',
-    var_title: '',
+const REQUIREMENT_FIELDS = [
+    ['os', 'OS', 'Windows 10 / 11'],
+    ['processor', 'Processor', 'Intel Core i5'],
+    ['memory', 'Memory', '16 GB RAM'],
+    ['graphics', 'Graphics', 'GTX 1060 / RX 580'],
+    ['storage', 'Storage', '70 GB available space'],
+    ['sound', 'Sound', 'DirectX compatible'],
+    ['additional_notes', 'Additional notes', 'Anything else'],
+];
 
-    category: '',
-    subCategory: '',
-    platform: '',
-    workPlatform: '',
+const STATUS_OPTIONS = [
+    { value: 'draft', label: 'Draft' },
+    { value: 'published', label: 'Published' },
+];
+const ITEM_OPTIONS = [{ value: 'DIGITAL KEY', label: 'DIGITAL KEY' }];
+const ITEM_TYPE_OPTIONS = ['GAME', 'SUBSCRIPTION', 'GIFT CARD'].map((v) => ({
+    value: v,
+    label: v,
+}));
+const CURRENCY_OPTIONS = ['INR', 'USD', 'EUR', 'PLN'].map((v) => ({
+    value: v,
+    label: v,
+}));
+const FLAGS = [
+    ['isBestSeller', 'Best seller'],
+    ['isRecommended', 'Recommended'],
+    ['available', 'Available'],
+    ['psn', 'PSN'],
+];
 
-    item: 'DIGITAL KEY',
-    item_type: 'GAME',
+const splitList = (value) =>
+    String(value || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
 
-    price: '',
-    discountPrice: '',
-    currency: 'INR',
+const orNull = (v) => (v === '' || v == null ? null : v);
+const str = (v, fallback = '') => (v == null ? fallback : String(v));
 
-    region: '',
-    card_region: '',
-
-    notice: '',
-    description: '',
-    descriptionkey: '',
-
-    publisher: '',
-    developer: '',
-    releaseDate: '',
-    editiondescription: '',
-    age: '',
-
-    minimumRequirement: { ...emptyRequirement },
-    recommendedRequirement: { ...emptyRequirement },
-
-    audio_language: '',
-    interface_language: '',
-    subtitles_language: '',
-
-    image: '',
-    gallery: '',
-    platform_image: '',
-    platform_icon_image: '',
-
-    status: 'draft',
-
-    available: false,
-    isBestSeller: false,
-    isRecommended: false,
-    psn: false,
-
-    rating: '0',
-
-    relatedProducts: '',
-
-    seo: '',
-    Tags: '',
-};
-
-const inputClass = `
-    h-11 w-full
-    rounded-xl
-    border border-[#32343a]
-    bg-[#232323]
-    px-3.5
-    text-sm
-    text-white
-    outline-none
-    placeholder:text-gray-500
-    transition
-    focus:border-indigo-500
-    focus:ring-2
-    focus:ring-indigo-500/20
-`;
-
-const textareaClass = `
-    min-h-[110px] w-full
-    resize-y
-    rounded-xl
-    border border-[#32343a]
-    bg-[#232323]
-    px-3.5 py-3
-    text-sm
-    text-white
-    outline-none
-    placeholder:text-gray-500
-    transition
-    focus:border-indigo-500
-    focus:ring-2
-    focus:ring-indigo-500/20
-`;
-
-function normalizeImage(value) {
+function imageUrl(value) {
     if (!value) return '';
-
-    if (typeof value === 'string') {
-        return value;
-    }
-
-    if (typeof value === 'object') {
+    if (typeof value === 'string') return value;
+    if (typeof value === 'object')
         return (
             value.url ||
             value.thumbnail ||
@@ -126,87 +89,276 @@ function normalizeImage(value) {
             value.large ||
             ''
         );
-    }
-
     return '';
 }
 
-function normalizeArray(value) {
-    if (!Array.isArray(value)) return '';
+const toList = (value, map = (x) => String(x).trim()) =>
+    Array.isArray(value) ? value.map(map).filter(Boolean) : [];
 
-    return value.join(', ');
-}
-
-function normalizeRequirement(value) {
+function formFromProduct(p) {
     return {
-        ...emptyRequirement,
-        ...(value || {}),
+        title: str(p.title),
+        slug: str(p.slug),
+        var_title: str(p.var_title),
+        category: str(p.category),
+        subCategory: str(p.subCategory),
+        platform: str(p.platform),
+        workPlatform: str(p.workPlatform),
+        item: str(p.item, 'DIGITAL KEY'),
+        item_type: str(p.item_type, 'GAME'),
+        price: str(p.price),
+        discountPrice: str(p.discountPrice),
+        currency: str(p.currency, 'INR'),
+        region: str(p.region),
+        card_region: str(p.card_region),
+        notice: str(p.notice),
+        description: str(p.description),
+        descriptionkey: str(p.descriptionkey),
+        publisher: str(p.publisher),
+        developer: str(p.developer),
+        releaseDate: p.releaseDate ? String(p.releaseDate).slice(0, 10) : '',
+        editiondescription: str(p.editiondescription),
+        age: str(p.age),
+        minimumRequirement: { ...emptyRequirement(), ...(p.minimumRequirement || {}) },
+        recommendedRequirement: {
+            ...emptyRequirement(),
+            ...(p.recommendedRequirement || {}),
+        },
+        audio_language: toList(p.audio_language),
+        interface_language: toList(p.interface_language),
+        subtitles_language: toList(p.subtitles_language),
+        image: imageUrl(p.image),
+        gallery: toList(p.gallery, imageUrl),
+        platform_image: imageUrl(p.platform_image),
+        platform_icon_image: imageUrl(p.platform_icon_image),
+        status: str(p.status, 'draft'),
+        available: Boolean(p.available),
+        isBestSeller: Boolean(p.isBestSeller),
+        isRecommended: Boolean(p.isRecommended),
+        psn: Boolean(p.psn),
+        rating: str(p.rating, '0'),
+        relatedProducts: toList(p.relatedProducts),
+        seo: p.seo ? JSON.stringify(p.seo, null, 2) : '',
+        Tags: toList(p.Tags),
     };
 }
 
-function parseCommaSeparated(value) {
-    if (Array.isArray(value)) {
-        return value
-            .map((item) => String(item).trim())
-            .filter(Boolean);
+function buildPayload(form, isGift) {
+    let seo = null;
+    if (form.seo.trim()) {
+        try {
+            seo = JSON.parse(form.seo);
+        } catch {
+            throw new Error('SEO must contain valid JSON.');
+        }
     }
 
-    return String(value || '')
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean);
+    return {
+        title: form.title.trim(),
+        slug: form.slug.trim(),
+        var_title: orNull(form.var_title),
+        category: orNull(form.category),
+        subCategory: orNull(form.subCategory),
+        platform: orNull(form.platform),
+        workPlatform: orNull(form.workPlatform),
+        item: form.item || 'DIGITAL KEY',
+        item_type: isGift ? 'GIFT CARD' : form.item_type || 'GAME',
+        price: form.price,
+        discountPrice: form.discountPrice,
+        currency: form.currency || 'INR',
+        region: orNull(form.region),
+        card_region: orNull(form.card_region),
+        notice: orNull(form.notice),
+        description: orNull(form.description),
+        descriptionkey: orNull(form.descriptionkey),
+        publisher: orNull(form.publisher),
+        developer: orNull(form.developer),
+        releaseDate: orNull(form.releaseDate),
+        editiondescription: orNull(form.editiondescription),
+        age: orNull(form.age),
+        minimumRequirement: form.minimumRequirement,
+        recommendedRequirement: form.recommendedRequirement,
+        audio_language: form.audio_language,
+        interface_language: form.interface_language,
+        subtitles_language: form.subtitles_language,
+        image: orNull(form.image),
+        gallery: form.gallery,
+        platform_image: orNull(form.platform_image),
+        platform_icon_image: orNull(form.platform_icon_image),
+        status: form.status || 'draft',
+        available: form.available,
+        isBestSeller: form.isBestSeller,
+        isRecommended: form.isRecommended,
+        psn: form.psn,
+        rating: form.rating || 0,
+        relatedProducts: form.relatedProducts,
+        seo,
+        Tags: form.Tags,
+    };
 }
 
-function parseJson(value) {
-    if (!value?.trim()) {
-        return null;
-    }
+function validate(form) {
+    if (!form.title.trim()) return 'Title is required.';
+    if (form.price === '' || form.discountPrice === '')
+        return 'Price and discount price are required.';
+    if (Number(form.discountPrice) > Number(form.price))
+        return 'Discount price cannot be higher than price.';
+    return '';
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Uploads                                                                    */
+/* -------------------------------------------------------------------------- */
+
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+/** Downscale big raster images in the browser → much faster uploads. */
+async function compressImage(file) {
+    const skip =
+        file.size < 1.5 * 1024 * 1024 ||
+        /gif|svg/.test(file.type) ||
+        typeof createImageBitmap !== 'function';
+    if (skip) return file;
 
     try {
-        return JSON.parse(value);
+        const bitmap = await createImageBitmap(file);
+        const MAX = 2000;
+        const scale = Math.min(1, MAX / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(bitmap.width * scale);
+        canvas.height = Math.round(bitmap.height * scale);
+        canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close?.();
+
+        const blob = await new Promise((res) =>
+            canvas.toBlob(res, 'image/webp', 0.88)
+        );
+        if (!blob || blob.size >= file.size) return file;
+
+        return new File([blob], file.name.replace(/\.\w+$/, '') + '.webp', {
+            type: 'image/webp',
+        });
     } catch {
-        throw new Error('SEO must contain valid JSON.');
+        return file;
     }
 }
 
-function Field({
+async function uploadImage(rawFile, folder) {
+    if (!rawFile.type.startsWith('image/'))
+        throw new Error('Only image files are allowed.');
+    if (rawFile.size > MAX_UPLOAD_BYTES)
+        throw new Error('Image must be smaller than 10 MB.');
+
+    const token = sessionStorage.getItem('admin_jwt');
+    if (!token) throw new Error('Admin session expired. Please log in again.');
+
+    const file = await compressImage(rawFile);
+
+    const body = new FormData();
+    body.append('image', file);
+    body.append('folder', folder);
+
+    const res = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/admin/media/upload`,
+        {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+            body,
+        }
+    );
+    const data = await res.json();
+
+    if (res.status === 401) {
+        sessionStorage.removeItem('admin_jwt');
+        window.location.href = '/admin/login';
+        throw new Error('Admin session expired.');
+    }
+    if (!res.ok) throw new Error(data.message || 'Image upload failed.');
+    if (!data.success || !data.data?.url)
+        throw new Error('Upload succeeded but no image URL was returned.');
+
+    return data.data.url;
+}
+
+/** Run `worker` over `items` with limited concurrency, keeping order. */
+async function runPool(items, limit, worker) {
+    const out = new Array(items.length);
+    let next = 0;
+    await Promise.all(
+        Array.from({ length: Math.min(limit, items.length) }, async () => {
+            while (next < items.length) {
+                const i = next++;
+                try {
+                    out[i] = { url: await worker(items[i]) };
+                } catch (error) {
+                    out[i] = { error };
+                }
+            }
+        })
+    );
+    return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Styles                                                                     */
+/* -------------------------------------------------------------------------- */
+
+const ctl =
+    'h-10 w-full rounded-lg border border-white/10 bg-[#1f1f23] px-3 text-sm text-white outline-none transition placeholder:text-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20';
+const ghostBtn =
+    'rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-gray-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50';
+const VAR_GRID =
+    'md:grid-cols-[minmax(0,2fr)_110px_150px_120px_100px_90px]';
+
+/* -------------------------------------------------------------------------- */
+/*  Memoized building blocks (onChange always receives (name, value))          */
+/* -------------------------------------------------------------------------- */
+
+const Label = ({ children, required, hint }) => (
+    <label className="mb-1.5 block text-xs font-medium text-gray-400">
+        {children}
+        {required && <span className="ml-1 text-red-400">*</span>}
+        {hint && <span className="ml-2 font-normal text-gray-600">{hint}</span>}
+    </label>
+);
+
+const Spinner = () => (
+    <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-indigo-500" />
+);
+
+const Field = memo(function Field({
     label,
     name,
     value,
     onChange,
     placeholder,
     type = 'text',
-    required = false,
+    required,
+    hint,
     min,
     max,
     step,
 }) {
     return (
         <div>
-            <label className="mb-2 block text-xs font-medium text-gray-400">
+            <Label required={required} hint={hint}>
                 {label}
-                {required && (
-                    <span className="ml-1 text-red-400">*</span>
-                )}
-            </label>
-
+            </Label>
             <input
                 type={type}
-                name={name}
                 value={value ?? ''}
-                onChange={onChange}
-                placeholder={placeholder}
-                required={required}
                 min={min}
                 max={max}
                 step={step}
-                className={inputClass}
+                placeholder={placeholder}
+                onChange={(e) => onChange(name, e.target.value)}
+                className={ctl}
             />
         </div>
     );
-}
+});
 
-function SelectField({
+const SelectField = memo(function SelectField({
     label,
     name,
     value,
@@ -215,1132 +367,1122 @@ function SelectField({
 }) {
     return (
         <div>
-            <label className="mb-2 block text-xs font-medium text-gray-400">
-                {label}
-            </label>
-
+            <Label>{label}</Label>
             <select
-                name={name}
                 value={value ?? ''}
-                onChange={onChange}
-                className={`${inputClass} cursor-pointer`}
+                onChange={(e) => onChange(name, e.target.value)}
+                className={`${ctl} cursor-pointer`}
             >
-                {options.map((option) => (
-                    <option
-                        key={option.value}
-                        value={option.value}
-                        className="bg-[#232323]"
-                    >
-                        {option.label}
+                {options.map((o) => (
+                    <option key={o.value} value={o.value} className="bg-[#1f1f23]">
+                        {o.label}
                     </option>
                 ))}
             </select>
         </div>
     );
-}
+});
 
-function TextareaField({
+const TextareaField = memo(function TextareaField({
     label,
     name,
     value,
     onChange,
     placeholder,
+    mono,
 }) {
     return (
         <div>
-            <label className="mb-2 block text-xs font-medium text-gray-400">
-                {label}
-            </label>
-
+            <Label>{label}</Label>
             <textarea
-                name={name}
                 value={value ?? ''}
-                onChange={onChange}
                 placeholder={placeholder}
-                className={textareaClass}
+                onChange={(e) => onChange(name, e.target.value)}
+                className={`min-h-[96px] w-full resize-y rounded-lg border border-white/10 bg-[#1f1f23] px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-gray-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 ${mono ? 'font-mono text-xs' : ''
+                    }`}
             />
         </div>
     );
-}
+});
 
-function Section({
-    title,
-    description,
-    children,
-}) {
+const Switch = memo(function Switch({ label, name, checked, onChange }) {
     return (
-        <section className="rounded-2xl border border-white/10 bg-white/[0.025] p-5">
-            <div className="mb-5">
-                <h3 className="text-sm font-semibold text-white">
-                    {title}
-                </h3>
-
-                {description && (
-                    <p className="mt-1 text-xs leading-5 text-gray-500">
-                        {description}
-                    </p>
-                )}
-            </div>
-
-            {children}
-        </section>
+        <button
+            type="button"
+            role="switch"
+            aria-checked={checked}
+            onClick={() => onChange(name, !checked)}
+            className="flex w-full items-center justify-between rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2.5 text-left transition hover:bg-white/5"
+        >
+            <span className="text-xs text-gray-300">{label}</span>
+            <span
+                className={`relative h-5 w-9 shrink-0 rounded-full transition ${checked ? 'bg-indigo-500' : 'bg-white/15'
+                    }`}
+            >
+                <span
+                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${checked ? 'left-[18px]' : 'left-0.5'
+                        }`}
+                />
+            </span>
+        </button>
     );
-}
+});
 
-function ImagePreview({ src, alt, className = '' }) {
-    if (!src) return null;
+/** Chip input: Enter / comma / blur commits, paste splits on commas. */
+const TagInput = memo(function TagInput({
+    label,
+    name,
+    value,
+    onChange,
+    placeholder,
+    hint,
+}) {
+    const [draft, setDraft] = useState('');
+
+    const commit = (text) => {
+        const items = splitList(text);
+        if (!items.length) return;
+        onChange(name, [...new Set([...value, ...items])]);
+        setDraft('');
+    };
+
+    return (
+        <div>
+            <Label hint={hint}>{label}</Label>
+            <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-white/10 bg-[#1f1f23] px-2 py-1.5 transition focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20">
+                {value.map((tag) => (
+                    <span
+                        key={tag}
+                        className="inline-flex items-center gap-1 rounded-md bg-indigo-500/15 px-2 py-1 text-xs text-indigo-200"
+                    >
+                        {tag}
+                        <button
+                            type="button"
+                            aria-label={`Remove ${tag}`}
+                            onClick={() =>
+                                onChange(
+                                    name,
+                                    value.filter((t) => t !== tag)
+                                )
+                            }
+                            className="text-indigo-300 hover:text-white"
+                        >
+                            ×
+                        </button>
+                    </span>
+                ))}
+                <input
+                    value={draft}
+                    placeholder={value.length ? '' : placeholder}
+                    onChange={(e) => {
+                        const v = e.target.value;
+                        if (v.includes(',')) commit(v);
+                        else setDraft(v);
+                    }}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            commit(draft);
+                        } else if (e.key === 'Backspace' && !draft && value.length) {
+                            onChange(name, value.slice(0, -1));
+                        }
+                    }}
+                    onBlur={() => commit(draft)}
+                    className="min-w-[120px] flex-1 bg-transparent px-1 text-sm text-white outline-none placeholder:text-gray-500"
+                />
+            </div>
+        </div>
+    );
+});
+
+/** Mounts the heavy editor only when it is near the viewport. */
+const LazyEditor = memo(function LazyEditor({ label, name, value, onChange }) {
+    const holder = useRef(null);
+    const [show, setShow] = useState(false);
+
+    useEffect(() => {
+        if (show) return;
+        const el = holder.current;
+        if (!el || typeof IntersectionObserver === 'undefined') {
+            setShow(true);
+            return;
+        }
+        const io = new IntersectionObserver(
+            ([entry]) => {
+                if (entry.isIntersecting) {
+                    setShow(true);
+                    io.disconnect();
+                }
+            },
+            { rootMargin: '300px' }
+        );
+        io.observe(el);
+        return () => io.disconnect();
+    }, [show]);
+
+    return (
+        <div ref={holder}>
+            <Label>{label}</Label>
+            {show ? (
+                <div data-color-mode="dark">
+                    <MDEditor
+                        value={value}
+                        onChange={(v) => onChange(name, v || '')}
+                        preview="edit"
+                        height={260}
+                        visibleDragbar={false}
+                    />
+                </div>
+            ) : (
+                <div className="h-[260px] rounded-lg bg-white/5" />
+            )}
+        </div>
+    );
+});
+
+const ImagePreview = memo(function ImagePreview({ src, alt, className = '' }) {
+    const [state, setState] = useState('loading');
 
     return (
         <div
-            className={`
-                relative
-                overflow-hidden
-                rounded-xl
-                border border-white/10
-                bg-[#141414]
-                ${className}
-            `}
+            className={`relative overflow-hidden rounded-lg border bg-[#141414] ${state === 'error'
+                    ? 'border-red-500/30 bg-red-500/5'
+                    : 'border-white/10'
+                } ${className}`}
         >
-            <img
-                src={src}
-                alt={alt}
-                className="h-full w-full object-contain p-2"
+            {state === 'error' ? (
+                <div className="flex h-full w-full items-center justify-center text-[11px] text-red-400">
+                    Image unavailable
+                </div>
+            ) : (
+                <>
+                    {state === 'loading' && (
+                        <div className="absolute inset-0 animate-pulse bg-white/5" />
+                    )}
+                    <img
+                        src={src}
+                        alt={alt}
+                        loading="lazy"
+                        decoding="async"
+                        onLoad={() => setState('ready')}
+                        onError={() => setState('error')}
+                        className={`h-full w-full object-contain p-1.5 transition-opacity ${state === 'ready' ? 'opacity-100' : 'opacity-0'
+                            }`}
+                    />
+                </>
+            )}
+        </div>
+    );
+});
+
+/** Upload-or-paste-URL control for one image. Keeps its own upload state. */
+const ImageField = memo(function ImageField({
+    label,
+    hint,
+    name,
+    value,
+    onChange,
+    folder,
+    onError,
+    previewClass = 'h-32 w-48',
+}) {
+    const inputRef = useRef(null);
+    const [busy, setBusy] = useState(false);
+
+    const onFile = async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        onError('');
+        setBusy(true);
+        try {
+            onChange(name, await uploadImage(file, folder));
+        } catch (err) {
+            onError(err.message || 'Image upload failed.');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div>
+            <Label hint={hint}>{label}</Label>
+            <div className="flex items-start gap-3">
+                {value ? (
+                    <ImagePreview
+                        key={value}
+                        src={value}
+                        alt={label}
+                        className={`shrink-0 ${previewClass}`}
+                    />
+                ) : (
+                    <button
+                        type="button"
+                        onClick={() => inputRef.current?.click()}
+                        disabled={busy}
+                        className={`flex shrink-0 items-center justify-center rounded-lg border border-dashed border-white/15 bg-white/[0.025] text-xs text-gray-500 transition hover:border-indigo-500/50 hover:text-white disabled:opacity-50 ${previewClass}`}
+                    >
+                        {busy ? <Spinner /> : '+ Upload'}
+                    </button>
+                )}
+
+                <div className="min-w-0 flex-1 space-y-2">
+                    <input
+                        type="url"
+                        value={value}
+                        onChange={(e) => onChange(name, e.target.value)}
+                        placeholder="Paste an image URL"
+                        className={ctl}
+                    />
+                    <div className="flex gap-2">
+                        <button
+                            type="button"
+                            className={ghostBtn}
+                            disabled={busy}
+                            onClick={() => inputRef.current?.click()}
+                        >
+                            {busy ? 'Uploading…' : value ? 'Replace' : 'Upload from PC'}
+                        </button>
+                        {value && (
+                            <button
+                                type="button"
+                                className={`${ghostBtn} hover:text-red-400`}
+                                onClick={() => onChange(name, '')}
+                            >
+                                Remove
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </div>
+            <input ref={inputRef} type="file" accept="image/*" hidden onChange={onFile} />
+        </div>
+    );
+});
+
+const GalleryField = memo(function GalleryField({
+    value,
+    onChange,
+    folder,
+    onError,
+}) {
+    const inputRef = useRef(null);
+    const [busy, setBusy] = useState(false);
+    const [urlDraft, setUrlDraft] = useState('');
+
+    const onFiles = async (e) => {
+        const files = Array.from(e.target.files || []);
+        e.target.value = '';
+        if (!files.length) return;
+        onError('');
+        setBusy(true);
+        const results = await runPool(files, 3, (f) => uploadImage(f, folder));
+        const urls = results.filter((r) => r.url).map((r) => r.url);
+        const failed = results.find((r) => r.error);
+        if (urls.length) onChange('gallery', [...value, ...urls]);
+        if (failed) onError(failed.error.message || 'Gallery upload failed.');
+        setBusy(false);
+    };
+
+    const addUrls = () => {
+        const urls = splitList(urlDraft);
+        if (urls.length) onChange('gallery', [...new Set([...value, ...urls])]);
+        setUrlDraft('');
+    };
+
+    return (
+        <div>
+            <Label hint="Multiple images, uploaded 3 at a time">Gallery images</Label>
+
+            {value.length > 0 && (
+                <div className="mb-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
+                    {value.map((url, i) => (
+                        <div key={`${url}-${i}`} className="group relative">
+                            <ImagePreview
+                                src={url}
+                                alt={`Gallery ${i + 1}`}
+                                className="h-24 w-full"
+                            />
+                            <button
+                                type="button"
+                                aria-label="Remove image"
+                                onClick={() =>
+                                    onChange(
+                                        'gallery',
+                                        value.filter((_, idx) => idx !== i)
+                                    )
+                                }
+                                className="absolute right-1 top-1 hidden h-6 w-6 items-center justify-center rounded-md bg-black/70 text-sm text-white hover:bg-red-500 group-hover:flex"
+                            >
+                                ×
+                            </button>
+                        </div>
+                    ))}
+                </div>
+            )}
+
+            <div className="flex flex-col gap-2 sm:flex-row">
+                <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => inputRef.current?.click()}
+                    className="flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-dashed border-white/15 bg-white/[0.025] px-4 text-xs text-gray-300 transition hover:border-indigo-500/50 hover:text-white disabled:opacity-50"
+                >
+                    {busy ? (
+                        <>
+                            <Spinner /> Uploading…
+                        </>
+                    ) : (
+                        '+ Upload images'
+                    )}
+                </button>
+                <input
+                    type="url"
+                    value={urlDraft}
+                    onChange={(e) => setUrlDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            addUrls();
+                        }
+                    }}
+                    placeholder="…or paste image URL(s), comma separated"
+                    className={ctl}
+                />
+                <button type="button" className={ghostBtn} onClick={addUrls}>
+                    Add
+                </button>
+            </div>
+            <input
+                ref={inputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={onFiles}
             />
         </div>
     );
-}
+});
 
-function RequirementFields({
+const RequirementBlock = memo(function RequirementBlock({
+    title,
+    group,
     value,
     onChange,
-    prefix,
 }) {
-    const fields = [
-        ['os', 'OS', 'Windows 10 / 11'],
-        ['processor', 'Processor', 'Intel Core i5'],
-        ['memory', 'Memory', '16 GB RAM'],
-        ['graphics', 'Graphics', 'GTX 1060 / RX 580'],
-        ['storage', 'Storage', '70 GB available space'],
-        ['sound', 'Sound', 'DirectX compatible'],
-        [
-            'additional_notes',
-            'Additional Notes',
-            'Additional requirements',
-        ],
-    ];
-
     return (
         <div className="space-y-3">
-            {fields.map(([field, label, placeholder]) => (
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                {title}
+            </h4>
+            {REQUIREMENT_FIELDS.map(([field, label, placeholder]) => (
                 <div key={field}>
-                    <label className="mb-1.5 block text-[11px] font-medium text-gray-500">
-                        {label}
-                    </label>
-
+                    <Label>{label}</Label>
                     <input
-                        type="text"
-                        value={value?.[field] ?? ''}
-                        onChange={(e) =>
-                            onChange(
-                                prefix,
-                                field,
-                                e.target.value
-                            )
-                        }
+                        value={value[field] ?? ''}
                         placeholder={placeholder}
-                        className={inputClass}
+                        onChange={(e) => onChange(group, field, e.target.value)}
+                        className={ctl}
                     />
                 </div>
             ))}
         </div>
     );
+});
+
+/** Collapsible card. Closed sections render no children at all. */
+function Section({ id, title, description, open, onToggle, children, action }) {
+    return (
+        <section
+            id={`sec-${id}`}
+            className="scroll-mt-4 rounded-2xl border border-white/10 bg-white/[0.025]"
+        >
+            <div className="flex items-center gap-3 pr-5">
+                <button
+                    type="button"
+                    onClick={() => onToggle(id)}
+                    aria-expanded={open}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-4 px-5 py-4 text-left"
+                >
+                    <div>
+                        <h3 className="text-sm font-semibold text-white">{title}</h3>
+                        {description && (
+                            <p className="mt-0.5 text-xs text-gray-500">{description}</p>
+                        )}
+                    </div>
+                    <svg
+                        className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${open ? 'rotate-180' : ''
+                            }`}
+                        viewBox="0 0 20 20"
+                        fill="currentColor"
+                    >
+                        <path d="M5.3 7.3a1 1 0 011.4 0L10 10.6l3.3-3.3a1 1 0 111.4 1.4l-4 4a1 1 0 01-1.4 0l-4-4a1 1 0 010-1.4z" />
+                    </svg>
+                </button>
+                {action}
+            </div>
+            {open && <div className="border-t border-white/10 p-5">{children}</div>}
+        </section>
+    );
 }
 
-export default function EditProductModal({ open, product, onClose, onUpdated, }) {
+/* -------------------------------------------------------------------------- */
+/*  Variations                                                                 */
+/* -------------------------------------------------------------------------- */
 
-    const isGiftCard = product?.type === 'gift-card';
-    const resourceName = isGiftCard ? 'Gift Card' : 'Product';
+const VariationRow = memo(function VariationRow({
+    variation,
+    isCurrent,
+    busy,
+    deleting,
+    onDelete,
+}) {
+    const isParent = Boolean(variation.isParent);
+    const price = Number(variation.price);
+    const discount = Number(variation.discountPrice);
+    const hasPrice = Number.isFinite(price);
+    const hasDiscount = hasPrice && Number.isFinite(discount) && discount < price;
+    const currency = variation.currency || 'INR';
 
-    const [form, setForm] = useState(emptyForm);
+    return (
+        <div className={`grid grid-cols-1 gap-3 px-4 py-3.5 md:items-center md:gap-4 ${VAR_GRID}`}>
+            <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                    <p className="truncate text-sm font-medium text-white">
+                        {variation.title}
+                    </p>
+                    {isParent && (
+                        <span className="shrink-0 rounded-md border border-indigo-500/20 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
+                            Parent
+                        </span>
+                    )}
+                    {isCurrent && (
+                        <span className="shrink-0 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] font-medium text-gray-400">
+                            Current
+                        </span>
+                    )}
+                </div>
+                <p className="mt-0.5 truncate text-xs text-gray-500">{variation.slug}</p>
+                <div className="mt-2 flex flex-wrap gap-2 md:hidden">
+                    <span className="rounded-md bg-white/5 px-2 py-1 text-[11px] text-gray-400">
+                        {variation.region || 'No region'}
+                    </span>
+                    <span className="rounded-md bg-white/5 px-2 py-1 text-[11px] text-gray-400">
+                        {variation.var_title || 'No edition'}
+                    </span>
+                </div>
+            </div>
 
+            <span className="hidden text-xs text-gray-300 md:block">
+                {variation.region || '—'}
+            </span>
+            <span className="hidden text-xs text-gray-300 md:block">
+                {variation.var_title || '—'}
+            </span>
+
+            <div>
+                {hasPrice ? (
+                    <>
+                        <p className="text-sm font-medium text-white">
+                            {currency}{' '}
+                            {(hasDiscount ? discount : price).toLocaleString()}
+                        </p>
+                        {hasDiscount && (
+                            <p className="mt-0.5 text-[11px] text-gray-500 line-through">
+                                {currency} {price.toLocaleString()}
+                            </p>
+                        )}
+                    </>
+                ) : (
+                    <span className="text-xs text-gray-500">—</span>
+                )}
+            </div>
+
+            <div>
+                <span
+                    className={`inline-flex rounded-full border px-2 py-1 text-[10px] font-medium ${variation.status === 'published'
+                            ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-400'
+                            : 'border-yellow-500/20 bg-yellow-500/10 text-yellow-400'
+                        }`}
+                >
+                    {variation.status === 'published' ? 'Published' : 'Draft'}
+                </span>
+            </div>
+
+            <div className="flex justify-end">
+                {!isParent && !isCurrent && (
+                    <button
+                        type="button"
+                        onClick={() => onDelete(variation)}
+                        disabled={busy}
+                        className="rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-400 transition hover:border-red-500/40 hover:bg-red-500/20 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {deleting ? 'Deleting…' : 'Delete'}
+                    </button>
+                )}
+            </div>
+        </div>
+    );
+});
+
+const emptyVariation = {
+    title: '',
+    slug: '',
+    var_title: '',
+    region: '',
+    price: '',
+    discountPrice: '',
+};
+
+/** Owns its own form state so typing here never re-renders the big modal. */
+const AddVariationForm = memo(function AddVariationForm({ onSubmit, onCancel }) {
+    const [v, setV] = useState(emptyVariation);
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState('');
+
+    const set = useCallback((name, value) => setV((p) => ({ ...p, [name]: value })), []);
+
+    const submit = async () => {
+        const payload = {
+            title: v.title.trim(),
+            slug: v.slug.trim(),
+            var_title: v.var_title.trim(),
+            region: v.region.trim(),
+            price: v.price,
+            discountPrice: v.discountPrice,
+        };
+
+        if (!payload.title) return setErr('Variation title is required.');
+        if (!payload.var_title) return setErr('Variation / edition title is required.');
+        if (!payload.region) return setErr('Region is required.');
+        if (payload.price === '' || Number(payload.price) < 0)
+            return setErr('A valid price is required.');
+        if (payload.discountPrice === '' || Number(payload.discountPrice) < 0)
+            return setErr('A valid discount price is required.');
+        if (Number(payload.discountPrice) > Number(payload.price))
+            return setErr('Discount price cannot be higher than price.');
+
+        setErr('');
+        setBusy(true);
+        try {
+            await onSubmit(payload);
+        } catch (e) {
+            setErr(e.message || 'Failed to add variation.');
+            setBusy(false);
+        }
+        // on success the parent unmounts this form
+    };
+
+    return (
+        <div className="rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.03] p-5">
+            <div className="mb-4">
+                <h4 className="text-sm font-semibold text-white">Add variation</h4>
+                <p className="mt-1 text-xs text-gray-500">
+                    Creates another sellable SKU inside this group.
+                </p>
+            </div>
+
+            {err && (
+                <div className="mb-4 rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                    {err}
+                </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <Field
+                    label="Title"
+                    name="title"
+                    value={v.title}
+                    onChange={set}
+                    placeholder="Grand Theft Auto V (India Deluxe) (PC) - Rockstar - Digital Key"
+                    required
+                />
+                <Field
+                    label="Variation / edition title"
+                    name="var_title"
+                    value={v.var_title}
+                    onChange={set}
+                    placeholder="Deluxe Edition"
+                    required
+                />
+                <Field
+                    label="Slug"
+                    name="slug"
+                    value={v.slug}
+                    onChange={set}
+                    placeholder="Leave blank to generate from title"
+                />
+                <Field
+                    label="Region"
+                    name="region"
+                    value={v.region}
+                    onChange={set}
+                    placeholder="India"
+                    required
+                />
+                <Field
+                    label="Price"
+                    name="price"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={v.price}
+                    onChange={set}
+                    placeholder="2499"
+                    required
+                />
+                <Field
+                    label="Discount price"
+                    name="discountPrice"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={v.discountPrice}
+                    onChange={set}
+                    placeholder="2199"
+                    required
+                />
+            </div>
+
+            <div className="mt-5 flex justify-end gap-3">
+                <button
+                    type="button"
+                    onClick={onCancel}
+                    disabled={busy}
+                    className="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-gray-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                >
+                    Cancel
+                </button>
+                <button
+                    type="button"
+                    onClick={submit}
+                    disabled={busy}
+                    className="flex items-center gap-2 rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    {busy && <Spinner />}
+                    {busy ? 'Adding…' : 'Add variation'}
+                </button>
+            </div>
+        </div>
+    );
+});
+
+/** A single confirm dialog for the whole modal (was one per row before). */
+function ConfirmDelete({ resource, target, deleting, onCancel, onConfirm }) {
+    return (
+        <div
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 p-4"
+            onMouseDown={(e) => e.target === e.currentTarget && !deleting && onCancel()}
+        >
+            <div
+                role="alertdialog"
+                aria-modal="true"
+                className="w-full max-w-md rounded-2xl border border-white/10 bg-[#202020] p-6 shadow-2xl"
+            >
+                <div className="flex items-start gap-4">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-red-500/20 bg-red-500/10 text-red-400">
+                        !
+                    </div>
+                    <div className="min-w-0">
+                        <h3 className="text-base font-semibold text-white">
+                            Delete {resource.toLowerCase()} variation?
+                        </h3>
+                        <p className="mt-3 truncate rounded-lg bg-white/5 px-3 py-2 text-sm font-medium text-gray-200">
+                            {target.title}
+                        </p>
+                        <p className="mt-3 text-xs leading-5 text-gray-500">
+                            This cannot be undone. Any available keys belonging to this
+                            SKU will also be deleted.
+                        </p>
+                    </div>
+                </div>
+                <div className="mt-6 flex justify-end gap-3">
+                    <button
+                        type="button"
+                        onClick={onCancel}
+                        disabled={deleting}
+                        className="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-gray-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        onClick={onConfirm}
+                        disabled={deleting}
+                        className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-2.5 text-sm font-semibold text-red-400 transition hover:border-red-500/40 hover:bg-red-500/20 hover:text-red-300 disabled:opacity-50"
+                    >
+                        {deleting ? 'Deleting…' : 'Delete variation'}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Modal                                                                      */
+/* -------------------------------------------------------------------------- */
+
+const DEFAULT_OPEN = {
+    basics: true,
+    pricing: true,
+    variations: true,
+    details: true,
+    media: true,
+    requirements: false,
+    seo: false,
+    related: false,
+};
+
+function ModalBody({ product, onClose, onUpdated }) {
+    const isGift = product.type === 'gift-card';
+    const resource = isGift ? 'Gift Card' : 'Product';
+    const groupId = isGift ? product.giftCardGroupId : product.productGroupId;
+    const apiBase = isGift ? '/admin/gift-cards' : '/admin/products';
+
+    const [form, setForm] = useState(() => formFromProduct(product));
+    const [openMap, setOpenMap] = useState(DEFAULT_OPEN);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [uploadError, setUploadError] = useState('');
-    const [uploading, setUploading] = useState({});
 
     const [variations, setVariations] = useState([]);
-    const [variationsLoading, setVariationsLoading] = useState(false);
+    const [variationsLoading, setVariationsLoading] = useState(Boolean(groupId));
     const [variationsError, setVariationsError] = useState('');
-    const [showAddVariation, setShowAddVariation] = useState(false);
-    const [addingVariation, setAddingVariation] = useState(false);
+    const [showAdd, setShowAdd] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deletingId, setDeletingId] = useState(null);
 
-    const [deletingVariationId, setDeletingVariationId] = useState(null);
-    const [variationToDelete, setVariationToDelete] = useState(null);
+    const dirtyRef = useRef(false);
+    const scrollRef = useRef(null);
 
-    const [variationForm, setVariationForm] = useState({
-        title: '',
-        slug: '',
-        var_title: '',
-        region: '',
-        price: '',
-        discountPrice: '',
-    });
+    const showRequirements = !isGift && form.item_type !== 'SUBSCRIPTION';
+    const imgFolder = isGift ? 'keyzoo/gift-cards' : 'keyzoo/products';
 
-    const mainImageInputRef = useRef(null);
-    const platformImageInputRef = useRef(null);
-    const platformIconInputRef = useRef(null);
-    const galleryInputRef = useRef(null);
+    /* ---- stable handlers ------------------------------------------------- */
 
-    const loadVariations = async () => {
-        const groupId = isGiftCard
-            ? product?.giftCardGroupId
-            : product?.productGroupId;
+    const setField = useCallback((name, value) => {
+        dirtyRef.current = true;
+        setForm((p) => (p[name] === value ? p : { ...p, [name]: value }));
+    }, []);
 
-        if (!groupId) {
-            setVariations([]);
-            return;
-        }
+    const setRequirement = useCallback((group, field, value) => {
+        dirtyRef.current = true;
+        setForm((p) => ({ ...p, [group]: { ...p[group], [field]: value } }));
+    }, []);
 
-        setVariationsLoading(true);
-        setVariationsError('');
+    const toggleSection = useCallback(
+        (id) => setOpenMap((p) => ({ ...p, [id]: !p[id] })),
+        []
+    );
 
-        try {
-            const endpoint = isGiftCard
-                ? `/admin/gift-cards/group/${groupId}`
-                : `/admin/products/group/${groupId}`;
+    const goTo = useCallback((id) => {
+        setOpenMap((p) => ({ ...p, [id]: true }));
+        requestAnimationFrame(() =>
+            document
+                .getElementById(`sec-${id}`)
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        );
+    }, []);
 
-            const data = await adminFetch(endpoint);
+    /* ---- variations ------------------------------------------------------ */
 
-            setVariations(
-                Array.isArray(data)
-                    ? data
-                    : Array.isArray(data?.data)
-                        ? data.data
-                        : []
-            );
-        } catch (err) {
-            console.error(
-                `Failed to load ${resourceName.toLowerCase()} variations:`,
-                err
-            );
-
-            setVariationsError(
-                err.message ||
-                `Failed to load ${resourceName.toLowerCase()} variations.`
-            );
-        } finally {
-            setVariationsLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        if (!open || !product) {
-            return;
-        }
-
-        setForm({
-            title: product.title ?? '',
-            slug: product.slug ?? '',
-            var_title: product.var_title ?? '',
-
-            category: product.category ?? '',
-            subCategory: product.subCategory ?? '',
-            platform: product.platform ?? '',
-            workPlatform: product.workPlatform ?? '',
-
-            item: product.item ?? 'DIGITAL KEY',
-            item_type: product.item_type ?? 'GAME',
-
-            price: product.price ?? '',
-            discountPrice: product.discountPrice ?? '',
-            currency: product.currency ?? 'INR',
-
-            region: product.region ?? '',
-            card_region: product.card_region ?? '',
-
-            notice: product.notice ?? '',
-            description: product.description ?? '',
-            descriptionkey: product.descriptionkey ?? '',
-
-            publisher: product.publisher ?? '',
-            developer: product.developer ?? '',
-            releaseDate: product.releaseDate
-                ? String(product.releaseDate).slice(0, 10)
-                : '',
-            editiondescription:
-                product.editiondescription ?? '',
-            age: product.age ?? '',
-
-            minimumRequirement:
-                normalizeRequirement(
-                    product.minimumRequirement
-                ),
-
-            recommendedRequirement:
-                normalizeRequirement(
-                    product.recommendedRequirement
-                ),
-
-            audio_language:
-                normalizeArray(product.audio_language),
-
-            interface_language:
-                normalizeArray(product.interface_language),
-
-            subtitles_language:
-                normalizeArray(product.subtitles_language),
-
-            image: normalizeImage(product.image),
-
-            gallery: normalizeArray(product.gallery),
-
-            platform_image: normalizeImage(
-                product.platform_image
-            ),
-
-            platform_icon_image: normalizeImage(
-                product.platform_icon_image
-            ),
-
-            status: product.status ?? 'draft',
-
-            available: Boolean(product.available),
-            isBestSeller: Boolean(product.isBestSeller),
-            isRecommended: Boolean(product.isRecommended),
-            psn: Boolean(product.psn),
-
-            rating: product.rating ?? '0',
-
-            relatedProducts:
-                normalizeArray(product.relatedProducts),
-
-            seo: product.seo
-                ? JSON.stringify(product.seo, null, 2)
-                : '',
-
-            Tags: normalizeArray(product.Tags),
-        });
-
-        setError('');
-        setUploadError('');
-    }, [open, product]);
-
-    useEffect(() => {
-        const groupId = isGiftCard
-            ? product?.giftCardGroupId
-            : product?.productGroupId;
-
-        if (!open || !groupId) {
-            setVariations([]);
+    const loadVariations = useCallback(
+        async (signal) => {
+            if (!groupId) return;
+            setVariationsLoading(true);
             setVariationsError('');
-            return;
-        }
-
-        loadVariations();
-    }, [open, product, isGiftCard]);
-
-    if (!open || !product) {
-        return null;
-    }
-
-    const handleChange = (e) => {
-        const {
-            name,
-            value,
-            type,
-            checked,
-        } = e.target;
-
-        setForm((prev) => ({
-            ...prev,
-            [name]:
-                type === 'checkbox'
-                    ? checked
-                    : value,
-        }));
-    };
-
-    const handleVariationChange = (e) => {
-        const {
-            name,
-            value,
-        } = e.target;
-
-        setVariationForm((prev) => ({
-            ...prev,
-            [name]: value,
-        }));
-    };
-
-    const resetVariationForm = () => {
-        setVariationForm({
-            title: '',
-            slug: '',
-            var_title: '',
-            region: '',
-            price: '',
-            discountPrice: '',
-        });
-
-        setShowAddVariation(false);
-    };
-
-    const handleAddVariation = async () => {
-
-        const groupId = isGiftCard
-            ? product?.giftCardGroupId
-            : product?.productGroupId;
-
-        if (!groupId) {
-            setVariationsError(
-                `This ${resourceName.toLowerCase()} is not part of a variation group.`
-            );
-            return;
-        }
-
-        setVariationsError('');
-        setAddingVariation(true);
-
-        try {
-            const payload = {
-                title: variationForm.title.trim(),
-                slug: variationForm.slug.trim(),
-                var_title: variationForm.var_title.trim(),
-                region: variationForm.region.trim(),
-                price: variationForm.price,
-                discountPrice: variationForm.discountPrice,
-            };
-
-            if (!payload.title) {
-                throw new Error('Variation title is required.');
-            }
-
-            if (!payload.var_title) {
-                throw new Error(
-                    'Variation / Edition title is required.'
+            try {
+                const data = await adminFetch(`${apiBase}/group/${groupId}`);
+                if (signal?.cancelled) return;
+                setVariations(
+                    Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : []
                 );
-            }
-
-            if (!payload.region) {
-                throw new Error('Region is required.');
-            }
-
-            if (
-                payload.price === '' ||
-                Number(payload.price) < 0
-            ) {
-                throw new Error(
-                    'A valid price is required.'
+            } catch (err) {
+                if (signal?.cancelled) return;
+                console.error('Failed to load variations:', err);
+                setVariationsError(
+                    err.message || `Failed to load ${resource.toLowerCase()} variations.`
                 );
+            } finally {
+                if (!signal?.cancelled) setVariationsLoading(false);
             }
+        },
+        [groupId, apiBase, resource]
+    );
 
-            if (
-                payload.discountPrice === '' ||
-                Number(payload.discountPrice) < 0
-            ) {
-                throw new Error(
-                    'A valid discount price is required.'
-                );
-            }
+    // Fetch in the background: the form is already usable while this loads.
+    useEffect(() => {
+        const signal = { cancelled: false };
+        loadVariations(signal);
+        return () => {
+            signal.cancelled = true;
+        };
+    }, [loadVariations]);
 
-            const endpoint = isGiftCard
-                ? `/admin/gift-cards/${product._id}/variations`
-                : `/admin/products/${product._id}/variations`;
-
-            await adminFetch(endpoint, {
+    const addVariation = useCallback(
+        async (payload) => {
+            await adminFetch(`${apiBase}/${product._id}/variations`, {
                 method: 'POST',
                 body: JSON.stringify(payload),
             });
-
+            setShowAdd(false);
             await loadVariations();
-            resetVariationForm();
-        } catch (err) {
-            console.error(
-                `Failed to add ${resourceName.toLowerCase()} variation:`,
-                err
-            );
+        },
+        [apiBase, product._id, loadVariations]
+    );
 
-            setVariationsError(
-                err.message ||
-                `Failed to add ${resourceName.toLowerCase()} variation.`
-            );
-        } finally {
-            setAddingVariation(false);
-        }
-    };
-
-    const handleDeleteVariation = (variation) => {
-        if (!variation?._id) {
-            return;
-        }
-
-        // Parent SKUs cannot be deleted from the variation list.
-        if (variation.isParent) {
-            return;
-        }
-
+    const askDelete = useCallback((variation) => {
+        if (!variation?._id || variation.isParent) return;
         setVariationsError('');
-        setVariationToDelete(variation);
-    };
+        setDeleteTarget(variation);
+    }, []);
 
-    const confirmDeleteVariation = async () => {
-        if (!variationToDelete?._id) {
-            return;
-        }
-
-        setVariationsError('');
-        setDeletingVariationId(
-            String(variationToDelete._id)
-        );
-
+    const confirmDelete = async () => {
+        if (!deleteTarget?._id) return;
+        setDeletingId(String(deleteTarget._id));
         try {
-            const endpoint = isGiftCard
-                ? `/admin/gift-cards/${variationToDelete._id}`
-                : `/admin/products/${variationToDelete._id}`;
-
-            await adminFetch(endpoint, {
-                method: 'DELETE',
-            });
-
-            setVariationToDelete(null);
-
-            await loadVariations();
+            await adminFetch(`${apiBase}/${deleteTarget._id}`, { method: 'DELETE' });
+            // Update locally right away instead of waiting for a refetch.
+            setVariations((p) => p.filter((v) => v._id !== deleteTarget._id));
+            setDeleteTarget(null);
         } catch (err) {
-            console.error(
-                `Failed to delete ${resourceName.toLowerCase()} variation:`,
-                err
-            );
-
-            setVariationsError(
-                err.message ||
-                `Failed to delete ${resourceName.toLowerCase()} variation.`
-            );
+            console.error('Failed to delete variation:', err);
+            setVariationsError(err.message || 'Failed to delete variation.');
+            setDeleteTarget(null);
         } finally {
-            setDeletingVariationId(null);
+            setDeletingId(null);
         }
     };
 
-    const handleRequirementChange = (
-        requirementType,
-        field,
-        value
-    ) => {
-        setForm((prev) => ({
-            ...prev,
-            [requirementType]: {
-                ...prev[requirementType],
-                [field]: value,
-            },
-        }));
-    };
+    /* ---- close handling -------------------------------------------------- */
 
-    const uploadImage = async (
-        file,
-        { folder = 'keyzoo/products' } = {}
-    ) => {
-        if (!file) {
-            return null;
-        }
-
-        if (!file.type.startsWith('image/')) {
-            throw new Error(
-                'Only image files are allowed.'
-            );
-        }
-
-        if (file.size > 10 * 1024 * 1024) {
-            throw new Error(
-                'Image must be smaller than 10 MB.'
-            );
-        }
-
-        const token =
-            sessionStorage.getItem('admin_jwt');
-
-        if (!token) {
-            throw new Error(
-                'Admin session expired. Please log in again.'
-            );
-        }
-
-        const apiUrl =
-            process.env.NEXT_PUBLIC_API_URL;
-
-        const formData = new FormData();
-
-        formData.append('image', file);
-        formData.append('folder', folder);
-
-        const response = await fetch(
-            `${apiUrl}/admin/media/upload`,
-            {
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                },
-                body: formData,
-            }
-        );
-
-        const data = await response.json();
-
-        if (response.status === 401) {
-            sessionStorage.removeItem(
-                'admin_jwt'
-            );
-
-            window.location.href =
-                '/admin/login';
-
-            throw new Error(
-                'Admin session expired.'
-            );
-        }
-
-        if (!response.ok) {
-            throw new Error(
-                data.message ||
-                'Image upload failed.'
-            );
-        }
-
-        if (!data.success || !data.data?.url) {
-            throw new Error(
-                'Image upload succeeded but no image URL was returned.'
-            );
-        }
-
-        return data.data.url;
-    };
-
-    // If you want to url support then add it...
-    const handleImageUrlChange = (field) => (e) => {
-        const value = e.target.value;
-
-        setForm((prev) => ({
-            ...prev,
-            [field]: value,
-        }));
-    };
-
-    const handleSingleImageUpload = async (
-        event,
-        field,
-        folder
-    ) => {
-        const file =
-            event.target.files?.[0];
-
-        if (!file) {
+    const handleClose = useCallback(() => {
+        if (loading) return;
+        if (
+            dirtyRef.current &&
+            !window.confirm('Discard your unsaved changes?')
+        )
             return;
-        }
+        onClose();
+    }, [loading, onClose]);
 
-        setUploadError('');
-
-        setUploading((prev) => ({
-            ...prev,
-            [field]: true,
-        }));
-
-        try {
-            const url = await uploadImage(
-                file,
-                { folder }
-            );
-
-            setForm((prev) => ({
-                ...prev,
-                [field]: url,
-            }));
-        } catch (err) {
-            console.error(
-                'Image upload failed:',
-                err
-            );
-
-            setUploadError(
-                err.message ||
-                'Image upload failed.'
-            );
-        } finally {
-            setUploading((prev) => ({
-                ...prev,
-                [field]: false,
-            }));
-
-            event.target.value = '';
-        }
-    };
-
-    const handleGalleryUpload = async (event) => {
-        const files = Array.from(
-            event.target.files || []
-        );
-
-        if (!files.length) {
-            return;
-        }
-
-        setUploadError('');
-
-        setUploading((prev) => ({
-            ...prev,
-            gallery: true,
-        }));
-
-        try {
-            const uploadedUrls = [];
-
-            for (const file of files) {
-                const url = await uploadImage(
-                    file,
-                    {
-                        folder:
-                            'keyzoo/products/gallery',
-                    }
-                );
-
-                uploadedUrls.push(url);
-            }
-
-            setForm((prev) => ({
-                ...prev,
-                gallery: [
-                    ...parseCommaSeparated(
-                        prev.gallery
-                    ),
-                    ...uploadedUrls,
-                ].join(', '),
-            }));
-        } catch (err) {
-            console.error(
-                'Gallery upload failed:',
-                err
-            );
-
-            setUploadError(
-                err.message ||
-                'Gallery upload failed.'
-            );
-        } finally {
-            setUploading((prev) => ({
-                ...prev,
-                gallery: false,
-            }));
-
-            event.target.value = '';
-        }
-    };
-
-    const buildPayload = () => {
-        return {
-            title: form.title,
-            slug: form.slug,
-            var_title: form.var_title || null,
-
-            category: form.category || null,
-            subCategory: form.subCategory || null,
-            platform: form.platform || null,
-            workPlatform:
-                form.workPlatform || null,
-
-            item:
-                form.item || 'DIGITAL KEY',
-
-            item_type:
-                form.item_type || 'GAME',
-
-            price: form.price,
-            discountPrice:
-                form.discountPrice,
-
-            currency:
-                form.currency || 'INR',
-
-            region: form.region || null,
-            card_region:
-                form.card_region || null,
-
-            notice: form.notice || null,
-            description:
-                form.description || null,
-            descriptionkey:
-                form.descriptionkey || null,
-
-            publisher:
-                form.publisher || null,
-            developer:
-                form.developer || null,
-            releaseDate:
-                form.releaseDate || null,
-            editiondescription:
-                form.editiondescription ||
-                null,
-            age: form.age || null,
-
-            minimumRequirement:
-                form.minimumRequirement,
-
-            recommendedRequirement:
-                form.recommendedRequirement,
-
-            audio_language:
-                parseCommaSeparated(
-                    form.audio_language
-                ),
-
-            interface_language:
-                parseCommaSeparated(
-                    form.interface_language
-                ),
-
-            subtitles_language:
-                parseCommaSeparated(
-                    form.subtitles_language
-                ),
-
-            image: form.image || null,
-
-            gallery:
-                parseCommaSeparated(
-                    form.gallery
-                ),
-
-            platform_image:
-                form.platform_image || null,
-
-            platform_icon_image:
-                form.platform_icon_image ||
-                null,
-
-            status:
-                form.status || 'draft',
-
-            available:
-                form.available,
-
-            isBestSeller:
-                form.isBestSeller,
-
-            isRecommended:
-                form.isRecommended,
-
-            psn: form.psn,
-
-            rating:
-                form.rating || 0,
-
-            relatedProducts:
-                parseCommaSeparated(
-                    form.relatedProducts
-                ),
-
-            seo: parseJson(form.seo),
-
-            Tags:
-                parseCommaSeparated(
-                    form.Tags
-                ),
+    useEffect(() => {
+        const prev = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        const onKey = (e) => {
+            if (e.key !== 'Escape') return;
+            if (deleteTarget) {
+                if (!deletingId) setDeleteTarget(null);
+            } else handleClose();
         };
-    };
+        window.addEventListener('keydown', onKey);
+        return () => {
+            document.body.style.overflow = prev;
+            window.removeEventListener('keydown', onKey);
+        };
+    }, [handleClose, deleteTarget, deletingId]);
+
+    /* ---- submit ---------------------------------------------------------- */
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (loading) return;
+
+        const problem = validate(form);
+        if (problem) {
+            setError(problem);
+            scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+        }
 
         setError('');
         setLoading(true);
-
         try {
-            const payload = buildPayload();
-
-            const endpoint =
-                product.type === 'gift-card'
-                    ? `/admin/gift-cards/${product._id}`
-                    : `/admin/products/${product._id}`;
-
-            const data = await adminFetch(
-                endpoint,
-                {
-                    method: 'PUT',
-                    body: JSON.stringify(payload),
-                }
-            );
-
-            if (onUpdated) {
-                await onUpdated(data);
-            }
-
+            const data = await adminFetch(`${apiBase}/${product._id}`, {
+                method: 'PUT',
+                body: JSON.stringify(buildPayload(form, isGift)),
+            });
+            if (onUpdated) await onUpdated(data);
+            dirtyRef.current = false;
             onClose();
         } catch (err) {
-            console.error(
-                'Failed to update product:',
-                err
-            );
-
-            setError(
-                err.message ||
-                'Failed to update product.'
-            );
+            console.error('Failed to update:', err);
+            setError(err.message || `Failed to update ${resource.toLowerCase()}.`);
+            scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
         } finally {
             setLoading(false);
         }
     };
 
+    const nav = [
+        ['basics', 'Basics'],
+        ['pricing', 'Pricing'],
+        groupId && ['variations', 'Variations'],
+        ['details', 'Details'],
+        ['media', 'Media'],
+        showRequirements && ['requirements', 'Requirements'],
+        ['seo', 'SEO & tags'],
+        ['related', 'Related'],
+    ].filter(Boolean);
+
     return (
         <div
-            className="
-                fixed inset-0 z-[100]
-                flex items-center justify-center
-                bg-black/80
-                p-4
-            "
-            onMouseDown={(e) => {
-                if (
-                    e.target ===
-                    e.currentTarget &&
-                    !loading
-                ) {
-                    onClose();
-                }
-            }}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-4"
+            onMouseDown={(e) => e.target === e.currentTarget && handleClose()}
         >
-            <div
-                className="
-                    flex
-                    max-h-[94vh]
-                    w-full
-                    max-w-6xl
-                    flex-col
-                    overflow-hidden
-                    rounded-2xl
-                    border border-white/10
-                    bg-[#1b1b1b]
-                    text-white
-                    shadow-2xl
-                "
+            <form
+                onSubmit={handleSubmit}
+                noValidate
+                role="dialog"
+                aria-modal="true"
+                className="flex h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#17171a] text-white shadow-2xl"
             >
                 {/* Header */}
-                <div
-                    className="
-                        flex shrink-0
-                        items-center justify-between
-                        border-b border-white/10
-                        bg-[#1b1b1b]
-                        px-6 py-5
-                    "
-                >
-                    <div>
-                        <h2 className="text-xl font-semibold">
-                            Edit {resourceName}
-                        </h2>
-
-                        <p className="mt-1 text-sm text-gray-400">
-                            Update {resourceName.toLowerCase()} and variation
-                            details.
+                <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+                    <div className="min-w-0">
+                        <h2 className="text-lg font-semibold">Edit {resource}</h2>
+                        <p className="truncate text-xs text-gray-500">
+                            {product.title || `Update ${resource.toLowerCase()} details`}
                         </p>
                     </div>
-
                     <button
                         type="button"
-                        onClick={onClose}
-                        disabled={loading}
-                        className="
-                            flex h-9 w-9
-                            items-center justify-center
-                            rounded-lg
-                            bg-white/5
-                            text-xl text-gray-400
-                            transition
-                            hover:bg-white/10
-                            hover:text-white
-                            disabled:opacity-50
-                        "
+                        onClick={handleClose}
+                        aria-label="Close"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/5 text-xl text-gray-400 transition hover:bg-white/10 hover:text-white"
                     >
                         ×
                     </button>
-                </div>
+                </header>
 
-                <div className="overflow-y-auto">
-                    <form
-                        onSubmit={handleSubmit}
-                        className="space-y-5 p-6"
+                {/* Body */}
+                <div className="flex min-h-0 flex-1">
+                    <nav className="hidden w-44 shrink-0 space-y-1 border-r border-white/10 p-3 lg:block">
+                        {nav.map(([id, text]) => (
+                            <button
+                                key={id}
+                                type="button"
+                                onClick={() => goTo(id)}
+                                className="block w-full rounded-lg px-3 py-2 text-left text-xs text-gray-400 transition hover:bg-white/5 hover:text-white"
+                            >
+                                {text}
+                            </button>
+                        ))}
+                    </nav>
+
+                    <div
+                        ref={scrollRef}
+                        className="min-w-0 flex-1 space-y-4 overflow-y-auto p-5"
                     >
                         {error && (
-                            <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+                            <div
+                                role="alert"
+                                className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+                            >
                                 {error}
                             </div>
                         )}
 
-                        {uploadError && (
-                            <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-                                {uploadError}
-                            </div>
-                        )}
-
-                        {/* Basic Information */}
-                        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
+                        {/* Basics + settings */}
+                        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
                             <Section
-                                title="Product Information"
-                                description="Update the core product and variation information."
+                                id="basics"
+                                title={`${resource} information`}
+                                description="Core info used to identify and classify the item."
+                                open={openMap.basics}
+                                onToggle={toggleSection}
                             >
                                 <div className="space-y-4">
                                     <Field
                                         label="Title"
                                         name="title"
-                                        value={
-                                            form.title
-                                        }
-                                        onChange={
-                                            handleChange
-                                        }
-                                        placeholder="Product title"
+                                        value={form.title}
+                                        onChange={setField}
+                                        placeholder={`${resource} title`}
                                         required
                                     />
-
-                                    <Field
-                                        label="Variation Title"
-                                        name="var_title"
-                                        value={
-                                            form.var_title
-                                        }
-                                        onChange={
-                                            handleChange
-                                        }
-                                        placeholder="Standard / Premium / 100 PLN"
-                                    />
-
-                                    <Field
-                                        label="Slug"
-                                        name="slug"
-                                        value={
-                                            form.slug
-                                        }
-                                        onChange={
-                                            handleChange
-                                        }
-                                        placeholder="product-slug"
-                                    />
-
                                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                        <Field
+                                            label="Variation title"
+                                            name="var_title"
+                                            value={form.var_title}
+                                            onChange={setField}
+                                            placeholder="Standard / Premium / 100 PLN"
+                                        />
+                                        <Field
+                                            label="Slug"
+                                            name="slug"
+                                            value={form.slug}
+                                            onChange={setField}
+                                            placeholder="product-slug"
+                                        />
                                         <Field
                                             label="Category"
                                             name="category"
-                                            value={
-                                                form.category
-                                            }
-                                            onChange={
-                                                handleChange
-                                            }
+                                            value={form.category}
+                                            onChange={setField}
                                             placeholder="Games"
                                         />
-
                                         <Field
-                                            label="Sub Category"
+                                            label="Sub category"
                                             name="subCategory"
-                                            value={
-                                                form.subCategory
-                                            }
-                                            onChange={
-                                                handleChange
-                                            }
+                                            value={form.subCategory}
+                                            onChange={setField}
                                             placeholder="Action / RPG"
                                         />
-
                                         <Field
                                             label="Platform"
                                             name="platform"
-                                            value={
-                                                form.platform
-                                            }
-                                            onChange={
-                                                handleChange
-                                            }
+                                            value={form.platform}
+                                            onChange={setField}
                                             placeholder="Steam"
                                         />
-
                                         <Field
-                                            label="Work Platform"
+                                            label="Work platform"
                                             name="workPlatform"
-                                            value={
-                                                form.workPlatform
-                                            }
-                                            onChange={
-                                                handleChange
-                                            }
+                                            value={form.workPlatform}
+                                            onChange={setField}
                                             placeholder="PC"
                                         />
                                     </div>
                                 </div>
                             </Section>
 
-                            <Section
-                                title="Product Settings"
-                                description="Store behavior and product state."
-                            >
+                            <div className="rounded-2xl border border-white/10 bg-white/[0.025] p-5">
+                                <h3 className="mb-4 text-sm font-semibold">Settings</h3>
                                 <div className="space-y-4">
                                     <SelectField
                                         label="Status"
                                         name="status"
-                                        value={
-                                            form.status
-                                        }
-                                        onChange={
-                                            handleChange
-                                        }
-                                        options={[
-                                            {
-                                                value: 'draft',
-                                                label: 'Draft',
-                                            },
-                                            {
-                                                value: 'published',
-                                                label: 'Published',
-                                            },
-                                        ]}
+                                        value={form.status}
+                                        onChange={setField}
+                                        options={STATUS_OPTIONS}
                                     />
-
                                     <SelectField
                                         label="Item"
                                         name="item"
-                                        value={
-                                            form.item
-                                        }
-                                        onChange={
-                                            handleChange
-                                        }
-                                        options={[
-                                            {
-                                                value: 'DIGITAL KEY',
-                                                label: 'DIGITAL KEY',
-                                            },
-                                        ]}
+                                        value={form.item}
+                                        onChange={setField}
+                                        options={ITEM_OPTIONS}
                                     />
-
-                                    <SelectField
-                                        label="Item Type"
-                                        name="item_type"
-                                        value={
-                                            form.item_type
-                                        }
-                                        onChange={
-                                            handleChange
-                                        }
-                                        options={[
-                                            {
-                                                value: 'GAME',
-                                                label: 'GAME',
-                                            },
-                                            {
-                                                value: 'SUBSCRIPTION',
-                                                label: 'SUBSCRIPTION',
-                                            },
-                                            {
-                                                value: 'GIFT CARD',
-                                                label: 'GIFT CARD',
-                                            },
-                                        ]}
-                                    />
-
+                                    {isGift ? (
+                                        <div>
+                                            <Label>Item type</Label>
+                                            <div className="flex h-10 items-center rounded-lg border border-white/10 bg-white/[0.025] px-3 text-sm text-gray-400">
+                                                GIFT CARD
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <SelectField
+                                            label="Item type"
+                                            name="item_type"
+                                            value={form.item_type}
+                                            onChange={setField}
+                                            options={ITEM_TYPE_OPTIONS}
+                                        />
+                                    )}
                                     <Field
                                         label="Rating"
                                         name="rating"
@@ -1348,836 +1490,155 @@ export default function EditProductModal({ open, product, onClose, onUpdated, })
                                         min="0"
                                         max="5"
                                         step="0.1"
-                                        value={
-                                            form.rating
-                                        }
-                                        onChange={
-                                            handleChange
-                                        }
+                                        value={form.rating}
+                                        onChange={setField}
                                         placeholder="0"
                                     />
-
                                     <div className="space-y-2 pt-1">
-                                        {[
-                                            [
-                                                'isBestSeller',
-                                                'Best Seller',
-                                            ],
-                                            [
-                                                'isRecommended',
-                                                'Recommended',
-                                            ],
-                                            [
-                                                'available',
-                                                'available'
-                                            ],
-                                            [
-                                                'psn',
-                                                'PSN',
-                                            ],
-                                        ].map(
-                                            ([
-                                                name,
-                                                label,
-                                            ]) => (
-                                                <label
-                                                    key={
-                                                        name
-                                                    }
-                                                    className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-white/[0.025] px-3 py-2.5"
-                                                >
-                                                    <span className="text-xs text-gray-300">
-                                                        {
-                                                            label
-                                                        }
-                                                    </span>
-
-                                                    <input
-                                                        type="checkbox"
-                                                        name={
-                                                            name
-                                                        }
-                                                        checked={
-                                                            form[
-                                                            name
-                                                            ]
-                                                        }
-                                                        onChange={
-                                                            handleChange
-                                                        }
-                                                        className="h-4 w-4 accent-indigo-500"
-                                                    />
-                                                </label>
-                                            )
-                                        )}
+                                        {FLAGS.map(([name, text]) => (
+                                            <Switch
+                                                key={name}
+                                                label={text}
+                                                name={name}
+                                                checked={form[name]}
+                                                onChange={setField}
+                                            />
+                                        ))}
                                     </div>
                                 </div>
-                            </Section>
+                            </div>
                         </div>
 
                         {/* Pricing */}
                         <Section
-                            title="Pricing & Region"
-                            description="Update the selling price, discount and regional availability."
+                            id="pricing"
+                            title="Pricing & region"
+                            description="Selling price, discount and regional availability."
+                            open={openMap.pricing}
+                            onToggle={toggleSection}
                         >
-                            <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-5">
                                 <Field
                                     label="Price"
                                     name="price"
                                     type="number"
                                     min="0"
                                     step="0.01"
-                                    value={
-                                        form.price
-                                    }
-                                    onChange={
-                                        handleChange
-                                    }
+                                    value={form.price}
+                                    onChange={setField}
                                     required
                                 />
-
                                 <Field
-                                    label="Discount Price"
+                                    label="Discount price"
                                     name="discountPrice"
                                     type="number"
                                     min="0"
                                     step="0.01"
-                                    value={
-                                        form.discountPrice
-                                    }
-                                    onChange={
-                                        handleChange
-                                    }
+                                    value={form.discountPrice}
+                                    onChange={setField}
                                     required
                                 />
-
                                 <SelectField
                                     label="Currency"
                                     name="currency"
-                                    value={
-                                        form.currency
-                                    }
-                                    onChange={
-                                        handleChange
-                                    }
-                                    options={[
-                                        {
-                                            value: 'INR',
-                                            label: 'INR',
-                                        },
-                                        {
-                                            value: 'USD',
-                                            label: 'USD',
-                                        },
-                                        {
-                                            value: 'EUR',
-                                            label: 'EUR',
-                                        },
-                                        {
-                                            value: 'PLN',
-                                            label: 'PLN',
-                                        },
-                                    ]}
+                                    value={form.currency}
+                                    onChange={setField}
+                                    options={CURRENCY_OPTIONS}
                                 />
-
                                 <Field
                                     label="Region"
                                     name="region"
-                                    value={
-                                        form.region
-                                    }
-                                    onChange={
-                                        handleChange
-                                    }
+                                    value={form.region}
+                                    onChange={setField}
                                     placeholder="GLOBAL"
                                 />
-
                                 <Field
-                                    label="Card Region"
+                                    label="Card region"
                                     name="card_region"
-                                    value={
-                                        form.card_region
-                                    }
-                                    onChange={
-                                        handleChange
-                                    }
+                                    value={form.card_region}
+                                    onChange={setField}
                                     placeholder="PL"
                                 />
                             </div>
                         </Section>
 
-                        {/* Product Variations */}
-                        {(isGiftCard ? product?.giftCardGroupId : product?.productGroupId) && (
+                        {/* Variations */}
+                        {groupId && (
                             <Section
-                                title={`${resourceName} Variations`}
-                                description={`Manage the sellable SKUs that belong to this ${resourceName.toLowerCase()} group.`}
+                                id="variations"
+                                title={`${resource} variations`}
+                                description={`Sellable SKUs in this ${resource.toLowerCase()} group.${variationsLoading
+                                        ? ''
+                                        : ` ${variations.length} total.`
+                                    }`}
+                                open={openMap.variations}
+                                onToggle={toggleSection}
+                                action={
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setOpenMap((p) => ({ ...p, variations: true }));
+                                            setShowAdd((s) => !s);
+                                        }}
+                                        disabled={variationsLoading}
+                                        className="shrink-0 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-medium text-indigo-300 transition hover:bg-indigo-500/20 hover:text-white disabled:opacity-50"
+                                    >
+                                        + Add variation
+                                    </button>
+                                }
                             >
                                 <div className="space-y-4">
-
-                                    {/* Header */}
-                                    <div className="flex items-center justify-between gap-4">
-                                        <div>
-                                            <p className="text-sm font-medium text-white">
-                                                {variations.length} {resourceName} SKU{variations.length !== 1 ? 's' : ''}
-                                            </p>
-
-                                            <p className="mt-1 text-xs text-gray-500">
-                                                Each variation is a separate
-                                                sellable product.
-                                            </p>
-                                        </div>
-
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setVariationsError('');
-                                                setShowAddVariation(
-                                                    (prev) => !prev
-                                                );
-                                            }}
-                                            disabled={
-                                                addingVariation ||
-                                                variationsLoading
-                                            }
-                                            className="
-                                                inline-flex
-                                                items-center
-                                                gap-2
-                                                rounded-xl
-                                                border border-indigo-500/30
-                                                bg-indigo-500/10
-                                                px-4 py-2.5
-                                                text-sm font-medium
-                                                text-indigo-300
-                                                transition
-                                                hover:border-indigo-500/50
-                                                hover:bg-indigo-500/20
-                                                hover:text-white
-                                                disabled:cursor-not-allowed
-                                                disabled:opacity-50
-                                            "
-                                        >
-                                            <span className="text-lg leading-none">
-                                                +
-                                            </span>
-
-                                            Add Variation
-                                        </button>
-                                    </div>
-
-                                    {/* Error */}
                                     {variationsError && (
-                                        <div className="
-                                            rounded-xl
-                                            border border-red-500/20
-                                            bg-red-500/10
-                                            px-4 py-3
-                                            text-sm text-red-400
-                                        ">
+                                        <div className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-300">
                                             {variationsError}
                                         </div>
                                     )}
 
-                                    {/* Loading */}
+                                    {showAdd && (
+                                        <AddVariationForm
+                                            onSubmit={addVariation}
+                                            onCancel={() => setShowAdd(false)}
+                                        />
+                                    )}
+
                                     {variationsLoading ? (
-                                        <div className="
-                                            rounded-xl
-                                            border border-white/10
-                                            bg-white/[0.025]
-                                            px-4 py-8
-                                            text-center
-                                            text-sm text-gray-500
-                                        ">
-                                            Loading variations...
+                                        <div className="space-y-2">
+                                            {[0, 1, 2].map((i) => (
+                                                <div
+                                                    key={i}
+                                                    className="h-14 animate-pulse rounded-xl bg-white/5"
+                                                />
+                                            ))}
                                         </div>
                                     ) : variations.length === 0 ? (
-                                        <div className="
-                                            rounded-xl
-                                            border border-dashed
-                                            border-white/10
-                                            bg-white/[0.015]
-                                            px-4 py-8
-                                            text-center
-                                        ">
-                                            <p className="text-sm text-gray-400">
-                                                No variations found.
-                                            </p>
-
-                                            <p className="mt-1 text-xs text-gray-600">
-                                                Add another sellable SKU to
-                                                this product group.
-                                            </p>
+                                        <div className="rounded-xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-gray-500">
+                                            No variations found.
                                         </div>
                                     ) : (
-                                        <div className="
-                                            overflow-hidden
-                                            rounded-xl
-                                            border border-white/10
-                                        ">
-                                            <div className="
-                                                hidden
-                                                grid-cols-[minmax(0,2fr)_120px_160px_120px_120px_100px]
-                                                gap-4
-                                                border-b border-white/10
-                                                bg-white/[0.025]
-                                                px-4 py-3
-                                                text-[11px]
-                                                font-medium
-                                                uppercase
-                                                tracking-wide
-                                                text-gray-500
-                                                md:grid
-                                            ">
+                                        <div className="overflow-hidden rounded-xl border border-white/10">
+                                            <div
+                                                className={`hidden gap-4 border-b border-white/10 bg-white/[0.025] px-4 py-2.5 text-[11px] font-medium uppercase tracking-wide text-gray-500 md:grid ${VAR_GRID}`}
+                                            >
                                                 <span>Product</span>
                                                 <span>Region</span>
                                                 <span>Edition</span>
                                                 <span>Price</span>
                                                 <span>Status</span>
-                                                <span>Actions</span>
+                                                <span />
                                             </div>
-
                                             <div className="divide-y divide-white/10">
-                                                {variations.map(
-                                                    (variation) => {
-                                                        const isCurrent =
-                                                            String(
-                                                                variation._id
-                                                            ) ===
-                                                            String(
-                                                                product._id
-                                                            );
-
-                                                        const isParent =
-                                                            Boolean(
-                                                                variation.isParent
-                                                            );
-
-                                                        const price =
-                                                            Number(
-                                                                variation.price
-                                                            );
-
-                                                        const discountPrice =
-                                                            Number(
-                                                                variation.discountPrice
-                                                            );
-
-                                                        const hasDiscount =
-                                                            Number.isFinite(
-                                                                price
-                                                            ) &&
-                                                            Number.isFinite(
-                                                                discountPrice
-                                                            ) &&
-                                                            discountPrice <
-                                                            price;
-
-                                                        return (
-                                                            <div
-                                                                key={
-                                                                    variation._id
-                                                                }
-                                                                className="
-                                                                    grid
-                                                                    grid-cols-1
-                                                                    gap-3
-                                                                    px-4 py-4
-                                                                    md:grid-cols-[minmax(0,2fr)_120px_160px_120px_120px_100px]
-                                                                    md:items-center
-                                                                    md:gap-4
-                                                                "
-                                                            >
-                                                                {/* Product */}
-                                                                <div className="min-w-0">
-                                                                    <div className="flex items-center gap-2">
-                                                                        <p className="
-                                                                            truncate
-                                                                            text-sm
-                                                                            font-medium
-                                                                            text-white
-                                                                        ">
-                                                                            {
-                                                                                variation.title
-                                                                            }
-                                                                        </p>
-
-                                                                        {isParent && (
-                                                                            <span className="
-                                                                                shrink-0
-                                                                                rounded-md
-                                                                                border
-                                                                                border-indigo-500/20
-                                                                                bg-indigo-500/10
-                                                                                px-1.5
-                                                                                py-0.5
-                                                                                text-[10px]
-                                                                                font-medium
-                                                                                text-indigo-300
-                                                                            ">
-                                                                                Parent
-                                                                            </span>
-                                                                        )}
-
-                                                                        {isCurrent && (
-                                                                            <span className="
-                                                                                shrink-0
-                                                                                rounded-md
-                                                                                border
-                                                                                border-white/10
-                                                                                bg-white/5
-                                                                                px-1.5
-                                                                                py-0.5
-                                                                                text-[10px]
-                                                                                font-medium
-                                                                                text-gray-400
-                                                                            ">
-                                                                                Current
-                                                                            </span>
-                                                                        )}
-                                                                    </div>
-
-                                                                    <p className="
-                                                                        mt-1
-                                                                        truncate
-                                                                        text-xs
-                                                                        text-gray-500
-                                                                    ">
-                                                                        {
-                                                                            variation.slug
-                                                                        }
-                                                                    </p>
-
-                                                                    <div className="mt-2 md:hidden">
-                                                                        <div className="flex flex-wrap gap-2">
-                                                                            <span className="
-                                                                                rounded-md
-                                                                                bg-white/5
-                                                                                px-2 py-1
-                                                                                text-[11px]
-                                                                                text-gray-400
-                                                                            ">
-                                                                                {
-                                                                                    variation.region ||
-                                                                                    'No region'
-                                                                                }
-                                                                            </span>
-
-                                                                            <span className="
-                                                                                rounded-md
-                                                                                bg-white/5
-                                                                                px-2 py-1
-                                                                                text-[11px]
-                                                                                text-gray-400
-                                                                            ">
-                                                                                {
-                                                                                    variation.var_title ||
-                                                                                    'No edition'
-                                                                                }
-                                                                            </span>
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-
-                                                                {/* Region */}
-                                                                <div className="hidden md:block">
-                                                                    <span className="text-xs text-gray-300">
-                                                                        {
-                                                                            variation.region ||
-                                                                            '—'
-                                                                        }
-                                                                    </span>
-                                                                </div>
-
-                                                                {/* Edition */}
-                                                                <div className="hidden md:block">
-                                                                    <span className="text-xs text-gray-300">
-                                                                        {
-                                                                            variation.var_title ||
-                                                                            '—'
-                                                                        }
-                                                                    </span>
-                                                                </div>
-
-                                                                {/* Price */}
-                                                                <div>
-                                                                    {Number.isFinite(
-                                                                        price
-                                                                    ) ? (
-                                                                        <div>
-                                                                            <p className="text-sm font-medium text-white">
-                                                                                {variation.currency ||
-                                                                                    'INR'}{' '}
-                                                                                {hasDiscount
-                                                                                    ? discountPrice.toLocaleString()
-                                                                                    : price.toLocaleString()}
-                                                                            </p>
-
-                                                                            {hasDiscount && (
-                                                                                <p className="
-                                                                                    mt-0.5
-                                                                                    text-[11px]
-                                                                                    text-gray-500
-                                                                                    line-through
-                                                                                ">
-                                                                                    {
-                                                                                        variation.currency
-                                                                                    }{' '}
-                                                                                    {price.toLocaleString()}
-                                                                                </p>
-                                                                            )}
-                                                                        </div>
-                                                                    ) : (
-                                                                        <span className="text-xs text-gray-500">
-                                                                            —
-                                                                        </span>
-                                                                    )}
-                                                                </div>
-
-                                                                {/* Status */}
-                                                                <div>
-                                                                    <span
-                                                                        className={`
-                                                                            inline-flex
-                                                                            rounded-full
-                                                                            border
-                                                                            px-2 py-1
-                                                                            text-[10px]
-                                                                            font-medium
-                                                                            ${variation.status ===
-                                                                                'published'
-                                                                                ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-400'
-                                                                                : 'border-yellow-500/20 bg-yellow-500/10 text-yellow-400'
-                                                                            }
-                                                                        `}
-                                                                    >
-                                                                        {variation.status ===
-                                                                            'published'
-                                                                            ? 'Published'
-                                                                            : 'Draft'}
-                                                                    </span>
-                                                                </div>
-
-                                                                {/* Actions */}
-                                                                <div className="flex items-center justify-end">
-                                                                    {!isParent && (
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() =>
-                                                                                handleDeleteVariation(variation)
-                                                                            }
-                                                                            disabled={
-                                                                                deletingVariationId ===
-                                                                                String(variation._id) ||
-                                                                                addingVariation ||
-                                                                                variationsLoading
-                                                                            }
-                                                                            className="
-                inline-flex
-                items-center
-                justify-center
-                rounded-lg
-                border border-red-500/20
-                bg-red-500/10
-                px-3 py-2
-                text-xs
-                font-medium
-                text-red-400
-                transition
-                hover:border-red-500/40
-                hover:bg-red-500/20
-                hover:text-red-300
-                disabled:cursor-not-allowed
-                disabled:opacity-50
-            "
-                                                                        >
-                                                                            {deletingVariationId ===
-                                                                                String(variation._id)
-                                                                                ? 'Deleting...'
-                                                                                : 'Delete'}
-                                                                        </button>
-                                                                    )}
-                                                                </div>
-
-                                                                {variationToDelete && (
-                                                                    <div
-                                                                        className="
-            fixed inset-0 z-[120]
-            flex items-center justify-center
-            bg-black/20
-            p-4
-        "
-                                                                        onMouseDown={(e) => {
-                                                                            if (e.target === e.currentTarget) {
-                                                                                if (!deletingVariationId) {
-                                                                                    setVariationToDelete(null);
-                                                                                }
-                                                                            }
-                                                                        }}
-                                                                    >
-                                                                        <div
-                                                                            className="
-                w-full max-w-md
-                rounded-2xl
-                border border-white/10
-                bg-[#202020]
-                p-6
-                shadow-2xl
-            "
-                                                                        >
-                                                                            <div className="flex items-start gap-4">
-                                                                                <div
-                                                                                    className="
-                        flex h-11 w-11
-                        shrink-0
-                        items-center justify-center
-                        rounded-xl
-                        border border-red-500/20
-                        bg-red-500/10
-                        text-red-400
-                    "
-                                                                                >
-                                                                                    !
-                                                                                </div>
-
-                                                                                <div className="min-w-0">
-                                                                                    <h3 className="text-base font-semibold text-white">
-                                                                                        Delete {resourceName} Variation?
-                                                                                    </h3>
-
-                                                                                    <p className="mt-1 text-sm leading-6 text-gray-400">
-                                                                                        Are you sure you want to delete this
-                                                                                        {` ${resourceName.toLowerCase()}`} variation?
-                                                                                    </p>
-
-                                                                                    <p className="mt-3 truncate rounded-lg bg-white/5 px-3 py-2 text-sm font-medium text-gray-200">
-                                                                                        {variationToDelete.title}
-                                                                                    </p>
-
-                                                                                    <p className="mt-3 text-xs leading-5 text-gray-500">
-                                                                                        This action cannot be undone. Any available
-                                                                                        game keys belonging to this SKU will also be
-                                                                                        deleted.
-                                                                                    </p>
-                                                                                </div>
-                                                                            </div>
-
-                                                                            <div className="mt-6 flex items-center justify-end gap-3">
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={() =>
-                                                                                        setVariationToDelete(null)
-                                                                                    }
-                                                                                    disabled={Boolean(deletingVariationId)}
-                                                                                    className="
-                        rounded-xl
-                        border border-white/10
-                        bg-white/5
-                        px-4 py-2.5
-                        text-sm
-                        font-medium
-                        text-gray-300
-                        transition
-                        hover:bg-white/10
-                        hover:text-white
-                        disabled:cursor-not-allowed
-                        disabled:opacity-50
-                    "
-                                                                                >
-                                                                                    Cancel
-                                                                                </button>
-
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={confirmDeleteVariation}
-                                                                                    disabled={Boolean(deletingVariationId)}
-                                                                                    className="
-                        rounded-xl
-                        border border-red-500/20
-                        bg-red-500/10
-                        px-4 py-2.5
-                        text-sm
-                        font-semibold
-                        text-red-400
-                        transition
-                        hover:border-red-500/40
-                        hover:bg-red-500/20
-                        hover:text-red-300
-                        disabled:cursor-not-allowed
-                        disabled:opacity-50
-                    "
-                                                                                >
-                                                                                    {deletingVariationId
-                                                                                        ? 'Deleting...'
-                                                                                        : 'Delete Variation'}
-                                                                                </button>
-                                                                            </div>
-                                                                        </div>
-                                                                    </div>
-                                                                )}
-
-                                                            </div>
-                                                        );
-                                                    }
-                                                )}
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Add Variation Form */}
-                                    {showAddVariation && (
-                                        <div
-                                            className="
-                                                rounded-2xl
-                                                border border-indigo-500/20
-                                                bg-indigo-500/[0.03]
-                                                p-5
-                                            "
-                                        >
-                                            <div className="mb-5">
-                                                <h4 className="text-sm font-semibold text-white">
-                                                    Add Variation
-                                                </h4>
-
-                                                <p className="mt-1 text-xs text-gray-500">
-                                                    Create another sellable SKU
-                                                    inside this product group.
-                                                </p>
-                                            </div>
-
-                                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                                                <Field
-                                                    label="Title"
-                                                    name="title"
-                                                    value={
-                                                        variationForm.title
-                                                    }
-                                                    onChange={
-                                                        handleVariationChange
-                                                    }
-                                                    placeholder="Grand Theft Auto V (India Deluxe) (PC) - Rockstar - Digital Key"
-                                                    required
-                                                />
-
-                                                <Field
-                                                    label="Variation / Edition Title"
-                                                    name="var_title"
-                                                    value={
-                                                        variationForm.var_title
-                                                    }
-                                                    onChange={
-                                                        handleVariationChange
-                                                    }
-                                                    placeholder="Deluxe Edition"
-                                                    required
-                                                />
-
-                                                <Field
-                                                    label="Slug"
-                                                    name="slug"
-                                                    value={
-                                                        variationForm.slug
-                                                    }
-                                                    onChange={
-                                                        handleVariationChange
-                                                    }
-                                                    placeholder="Leave blank to generate from title"
-                                                />
-
-                                                <Field
-                                                    label="Region"
-                                                    name="region"
-                                                    value={
-                                                        variationForm.region
-                                                    }
-                                                    onChange={
-                                                        handleVariationChange
-                                                    }
-                                                    placeholder="India"
-                                                    required
-                                                />
-
-                                                <Field
-                                                    label="Price"
-                                                    name="price"
-                                                    type="number"
-                                                    min="0"
-                                                    step="0.01"
-                                                    value={
-                                                        variationForm.price
-                                                    }
-                                                    onChange={
-                                                        handleVariationChange
-                                                    }
-                                                    placeholder="2499"
-                                                    required
-                                                />
-
-                                                <Field
-                                                    label="Discount Price"
-                                                    name="discountPrice"
-                                                    type="number"
-                                                    min="0"
-                                                    step="0.01"
-                                                    value={
-                                                        variationForm.discountPrice
-                                                    }
-                                                    onChange={
-                                                        handleVariationChange
-                                                    }
-                                                    placeholder="2199"
-                                                    required
-                                                />
-                                            </div>
-
-                                            <div className="mt-5 flex items-center justify-end gap-3">
-                                                <button
-                                                    type="button"
-                                                    onClick={
-                                                        resetVariationForm
-                                                    }
-                                                    disabled={
-                                                        addingVariation
-                                                    }
-                                                    className="
-                                                        rounded-xl
-                                                        border border-white/10
-                                                        bg-white/5
-                                                        px-4 py-2.5
-                                                        text-sm
-                                                        font-medium
-                                                        text-gray-300
-                                                        transition
-                                                        hover:bg-white/10
-                                                        hover:text-white
-                                                        disabled:opacity-50
-                                                    "
-                                                >
-                                                    Cancel
-                                                </button>
-
-                                                <button
-                                                    type="button"
-                                                    onClick={handleAddVariation}
-                                                    disabled={
-                                                        addingVariation
-                                                    }
-                                                    className="
-                                                        rounded-xl
-                                                        bg-indigo-500
-                                                        px-4 py-2.5
-                                                        text-sm
-                                                        font-semibold
-                                                        text-white
-                                                        transition
-                                                        hover:bg-indigo-600
-                                                        disabled:cursor-not-allowed
-                                                        disabled:opacity-50
-                                                    "
-                                                >
-                                                    {addingVariation
-                                                        ? 'Adding...'
-                                                        : 'Add Variation'}
-                                                </button>
+                                                {variations.map((v) => (
+                                                    <VariationRow
+                                                        key={v._id}
+                                                        variation={v}
+                                                        isCurrent={
+                                                            String(v._id) === String(product._id)
+                                                        }
+                                                        busy={Boolean(deletingId)}
+                                                        deleting={deletingId === String(v._id)}
+                                                        onDelete={askDelete}
+                                                    />
+                                                ))}
                                             </div>
                                         </div>
                                     )}
@@ -2187,611 +1648,271 @@ export default function EditProductModal({ open, product, onClose, onUpdated, })
 
                         {/* Details */}
                         <Section
-                            title="Product Details"
-                            description="Content and metadata displayed on the product page."
+                            id="details"
+                            title={`${resource} details`}
+                            description="Content and metadata shown on the product page."
+                            open={openMap.details}
+                            onToggle={toggleSection}
                         >
-                            <div className="space-y-4">
+                            <div className="space-y-5">
                                 <TextareaField
                                     label="Notice"
                                     name="notice"
-                                    value={
-                                        form.notice
-                                    }
-                                    onChange={
-                                        handleChange
-                                    }
-                                    placeholder="Important notice..."
+                                    value={form.notice}
+                                    onChange={setField}
+                                    placeholder="Important notice shown to customers…"
                                 />
-
-                                <div>
-                                    <label className="mb-2 block text-xs font-medium text-gray-400">
-                                        Description
-                                    </label>
-
-                                    <div data-color-mode="dark">
-                                        <MDEditor
-                                            value={form.description}
-                                            onChange={(value) =>
-                                                setForm((prev) => ({
-                                                    ...prev,
-                                                    description: value || '',
-                                                }))
-                                            }
-                                            preview="edit"
-                                            height={300}
-                                            visibleDragbar={false}
-                                        />
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="mb-2 block text-xs font-medium text-gray-400">
-                                        Description Key
-                                    </label>
-
-                                    <div data-color-mode="dark">
-                                        <MDEditor
-                                            value={form.descriptionkey}
-                                            onChange={(value) =>
-                                                setForm((prev) => ({
-                                                    ...prev,
-                                                    descriptionkey: value || '',
-                                                }))
-                                            }
-                                            preview="edit"
-                                            height={300}
-                                            visibleDragbar={false}
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                                <LazyEditor
+                                    label="Description"
+                                    name="description"
+                                    value={form.description}
+                                    onChange={setField}
+                                />
+                                <LazyEditor
+                                    label="Description key"
+                                    name="descriptionkey"
+                                    value={form.descriptionkey}
+                                    onChange={setField}
+                                />
+                                <LazyEditor
+                                    label="Edition description"
+                                    name="editiondescription"
+                                    value={form.editiondescription}
+                                    onChange={setField}
+                                />
+                                <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
                                     <Field
                                         label="Publisher"
                                         name="publisher"
-                                        value={
-                                            form.publisher
-                                        }
-                                        onChange={
-                                            handleChange
-                                        }
+                                        value={form.publisher}
+                                        onChange={setField}
                                     />
-
                                     <Field
                                         label="Developer"
                                         name="developer"
-                                        value={
-                                            form.developer
-                                        }
-                                        onChange={
-                                            handleChange
-                                        }
+                                        value={form.developer}
+                                        onChange={setField}
                                     />
-
                                     <Field
-                                        label="Release Date"
+                                        label="Release date"
                                         name="releaseDate"
                                         type="date"
-                                        value={
-                                            form.releaseDate
-                                        }
-                                        onChange={
-                                            handleChange
-                                        }
+                                        value={form.releaseDate}
+                                        onChange={setField}
                                     />
-                                </div>
-
-                                <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_180px]">
-
-                                    <div>
-                                        <label className="mb-2 block text-xs font-medium text-gray-400">
-                                            Edition Description
-                                        </label>
-                                        <div data-color-mode="dark">
-                                            <MDEditor
-                                                value={form.editiondescription}
-                                                onChange={(value) =>
-                                                    setForm((prev) => ({
-                                                        ...prev,
-                                                        editiondescription: value || '',
-                                                    }))
-                                                }
-                                                preview="edit"
-                                                height={300}
-                                                visibleDragbar={false}
-                                            />
-                                        </div>
-                                    </div>
-
                                     <Field
                                         label="Age"
                                         name="age"
-                                        value={
-                                            form.age
-                                        }
-                                        onChange={
-                                            handleChange
-                                        }
+                                        value={form.age}
+                                        onChange={setField}
                                         placeholder="18+"
                                     />
                                 </div>
-                            </div>
-                        </Section>
-
-                        {/* Languages */}
-                        <Section
-                            title="Languages"
-                            description="Enter multiple values separated by commas."
-                        >
-                            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                                <Field
-                                    label="Audio Language"
-                                    name="audio_language"
-                                    value={
-                                        form.audio_language
-                                    }
-                                    onChange={
-                                        handleChange
-                                    }
-                                    placeholder="English, French, German"
-                                />
-
-                                <Field
-                                    label="Interface Language"
-                                    name="interface_language"
-                                    value={
-                                        form.interface_language
-                                    }
-                                    onChange={
-                                        handleChange
-                                    }
-                                    placeholder="English, French, German"
-                                />
-
-                                <Field
-                                    label="Subtitles Language"
-                                    name="subtitles_language"
-                                    value={
-                                        form.subtitles_language
-                                    }
-                                    onChange={
-                                        handleChange
-                                    }
-                                    placeholder="English, Spanish"
-                                />
-                            </div>
-                        </Section>
-
-                        {/* Requirements */}
-                        <Section
-                            title="System Requirements"
-                            description="Update minimum and recommended requirements."
-                        >
-                            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                                <div>
-                                    <div className="mb-4 rounded-xl border border-white/10 bg-white/[0.025] px-4 py-3">
-                                        <h4 className="text-sm font-medium">
-                                            Minimum Requirements
-                                        </h4>
-                                    </div>
-
-                                    <RequirementFields
-                                        value={
-                                            form.minimumRequirement
-                                        }
-                                        prefix="minimumRequirement"
-                                        onChange={
-                                            handleRequirementChange
-                                        }
+                                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                                    <TagInput
+                                        label="Audio language"
+                                        name="audio_language"
+                                        value={form.audio_language}
+                                        onChange={setField}
+                                        placeholder="English, French…"
                                     />
-                                </div>
-
-                                <div>
-                                    <div className="mb-4 rounded-xl border border-white/10 bg-white/[0.025] px-4 py-3">
-                                        <h4 className="text-sm font-medium">
-                                            Recommended Requirements
-                                        </h4>
-                                    </div>
-
-                                    <RequirementFields
-                                        value={
-                                            form.recommendedRequirement
-                                        }
-                                        prefix="recommendedRequirement"
-                                        onChange={
-                                            handleRequirementChange
-                                        }
+                                    <TagInput
+                                        label="Interface language"
+                                        name="interface_language"
+                                        value={form.interface_language}
+                                        onChange={setField}
+                                        placeholder="English, German…"
+                                    />
+                                    <TagInput
+                                        label="Subtitles language"
+                                        name="subtitles_language"
+                                        value={form.subtitles_language}
+                                        onChange={setField}
+                                        placeholder="English, Spanish…"
                                     />
                                 </div>
                             </div>
                         </Section>
 
                         {/* Media */}
-                        <Section title="Media" description="Upload replacement images. Existing images are preserved until replaced.">
-
+                        <Section
+                            id="media"
+                            title="Media"
+                            description="Existing images stay until replaced. Uploads are compressed in your browser first."
+                            open={openMap.media}
+                            onToggle={toggleSection}
+                        >
                             <div className="space-y-6">
-
-                                {/* Main image */}
-                                <div>
-                                    <label className="mb-2 block text-xs font-medium text-gray-400">
-                                        Product Image
-                                    </label>
-
-                                    {form.image && (
-                                        <ImagePreview
-                                            src={
-                                                form.image
-                                            }
-                                            alt="Product image"
-                                            className="mt-3 h-56 w-full max-w-md mb-3"
-                                        />
-                                    )}
-
-                                    <input
-                                        ref={
-                                            mainImageInputRef
-                                        }
-                                        type="file"
-                                        accept="image/*"
-                                        className="hidden"
-                                        onChange={(e) =>
-                                            handleSingleImageUpload(
-                                                e,
-                                                'image',
-                                                'keyzoo/products'
-                                            )
-                                        }
-                                    />
-
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            mainImageInputRef.current?.click()
-                                        }
-                                        disabled={
-                                            uploading.image
-                                        }
-                                        className="flex w-full items-center justify-center rounded-xl border border-dashed border-white/15 bg-white/[0.025] px-4 py-6 text-sm text-gray-400 transition hover:border-indigo-500/50 hover:bg-indigo-500/5 hover:text-white disabled:opacity-50"
-                                    >
-                                        {uploading.image
-                                            ? 'Uploading image...'
-                                            : 'Click to replace main image'}
-                                    </button>
-
-                                    <div className="my-4 flex items-center gap-3">
-                                        <div className="h-px flex-1 bg-white/10" />
-
-                                        <span className="text-xs text-gray-500">
-                                            OR
-                                        </span>
-
-                                        <div className="h-px flex-1 bg-white/10" />
+                                {uploadError && (
+                                    <div className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                                        {uploadError}
                                     </div>
-
-                                    <input
-                                        type="url"
-                                        value={form.image}
-                                        onChange={handleImageUrlChange('image')}
-                                        placeholder="https://example.com/banner.jpg"
-                                        className="w-full rounded-xl border border-white/10 bg-[#202020] px-4 py-3 text-sm text-white outline-none placeholder:text-gray-600 focus:border-indigo-500/50"
+                                )}
+                                <ImageField
+                                    label="Product image"
+                                    hint="Shown on cards and the product page"
+                                    name="image"
+                                    value={form.image}
+                                    onChange={setField}
+                                    folder={imgFolder}
+                                    onError={setUploadError}
+                                    previewClass="h-40 w-56"
+                                />
+                                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                                    <ImageField
+                                        label="Platform image"
+                                        name="platform_image"
+                                        value={form.platform_image}
+                                        onChange={setField}
+                                        folder="keyzoo/platforms"
+                                        onError={setUploadError}
+                                        previewClass="h-24 w-32"
                                     />
-
-                                    <p className="mt-2 text-xs text-gray-600">
-                                        Upload an image from your PC or paste an existing image URL.
-                                    </p>
-
+                                    <ImageField
+                                        label="Platform icon"
+                                        name="platform_icon_image"
+                                        value={form.platform_icon_image}
+                                        onChange={setField}
+                                        folder="keyzoo/platform-icons"
+                                        onError={setUploadError}
+                                        previewClass="h-24 w-24"
+                                    />
                                 </div>
-
-                                {/* Platform images */}
-                                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-
-                                    <div>
-                                        <label className="mb-2 block text-xs font-medium text-gray-400">
-                                            Platform Image
-                                        </label>
-
-                                        {form.platform_image && (
-                                            <ImagePreview
-                                                src={
-                                                    form.platform_image
-                                                }
-                                                alt="Platform"
-                                                className="mt-3 h-32 w-full mb-3"
-                                            />
-                                        )}
-
-                                        <input
-                                            ref={
-                                                platformImageInputRef
-                                            }
-                                            type="file"
-                                            accept="image/*"
-                                            className="hidden"
-                                            onChange={(e) =>
-                                                handleSingleImageUpload(
-                                                    e,
-                                                    'platform_image',
-                                                    'keyzoo/platforms'
-                                                )
-                                            }
-                                        />
-
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                platformImageInputRef.current?.click()
-                                            }
-                                            disabled={
-                                                uploading.platform_image
-                                            }
-                                            className="flex w-full items-center justify-center rounded-xl border border-dashed border-white/15 bg-white/[0.025] px-4 py-5 text-xs text-gray-400 transition hover:border-indigo-500/50 hover:bg-indigo-500/5 hover:text-white disabled:opacity-50"
-                                        >
-                                            {uploading.platform_image
-                                                ? 'Uploading...'
-                                                : 'Replace Platform Image'}
-                                        </button>
-
-                                        <div className="my-4 flex items-center gap-3">
-                                            <div className="h-px flex-1 bg-white/10" />
-
-                                            <span className="text-xs text-gray-500">
-                                                OR
-                                            </span>
-
-                                            <div className="h-px flex-1 bg-white/10" />
-                                        </div>
-
-                                        <input
-                                            type="url"
-                                            value={form.platform_image}
-                                            onChange={handleImageUrlChange('platform_image')}
-                                            placeholder="https://example.com/banner.jpg"
-                                            className="w-full rounded-xl border border-white/10 bg-[#202020] px-4 py-3 text-sm text-white outline-none placeholder:text-gray-600 focus:border-indigo-500/50"
-                                        />
-
-                                        <p className="mt-2 text-xs text-gray-600">
-                                            Upload an image from your PC or paste an existing image URL.
-                                        </p>
-
-                                    </div>
-
-                                    <div>
-                                        <label className="mb-2 block text-xs font-medium text-gray-400">
-                                            Platform Icon
-                                        </label>
-
-                                        {form.platform_icon_image && (
-                                            <ImagePreview
-                                                src={
-                                                    form.platform_icon_image
-                                                }
-                                                alt="Platform icon"
-                                                className="mt-3 h-32 w-32 mb-3"
-                                            />
-                                        )}
-
-                                        <input
-                                            ref={
-                                                platformIconInputRef
-                                            }
-                                            type="file"
-                                            accept="image/*"
-                                            className="hidden"
-                                            onChange={(e) =>
-                                                handleSingleImageUpload(
-                                                    e,
-                                                    'platform_icon_image',
-                                                    'keyzoo/platform-icons'
-                                                )
-                                            }
-                                        />
-
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                platformIconInputRef.current?.click()
-                                            }
-                                            disabled={
-                                                uploading.platform_icon_image
-                                            }
-                                            className="flex w-full items-center justify-center rounded-xl border border-dashed border-white/15 bg-white/[0.025] px-4 py-5 text-xs text-gray-400 transition hover:border-indigo-500/50 hover:bg-indigo-500/5 hover:text-white disabled:opacity-50"
-                                        >
-                                            {uploading.platform_icon_image
-                                                ? 'Uploading...'
-                                                : 'Replace Platform Icon'}
-                                        </button>
-
-                                        <div className="my-4 flex items-center gap-3">
-                                            <div className="h-px flex-1 bg-white/10" />
-
-                                            <span className="text-xs text-gray-500">
-                                                OR
-                                            </span>
-
-                                            <div className="h-px flex-1 bg-white/10" />
-                                        </div>
-
-                                        {/* Image URL */}
-                                        <input
-                                            type="url"
-                                            value={form.platform_icon_image}
-                                            onChange={handleImageUrlChange('platform_icon_image')}
-                                            placeholder="https://example.com/banner.jpg"
-                                            className="w-full rounded-xl border border-white/10 bg-[#202020] px-4 py-3 text-sm text-white outline-none placeholder:text-gray-600 focus:border-indigo-500/50"
-                                        />
-
-                                        <p className="mt-2 text-xs text-gray-600">
-                                            Upload an image from your PC or paste an existing image URL.
-                                        </p>
-
-                                    </div>
-
-                                </div>
-
-                                {/* Gallery */}
-                                <div>
-
-                                    <label className="mb-2 block text-xs font-medium text-gray-400">
-                                        Gallery Images
-                                    </label>
-
-                                    {form.gallery && (
-                                        <div className="mt-4 mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                                            {parseCommaSeparated(
-                                                form.gallery
-                                            ).map(
-                                                (
-                                                    url,
-                                                    index
-                                                ) => (
-                                                    <ImagePreview
-                                                        key={`${url}-${index}`}
-                                                        src={
-                                                            url
-                                                        }
-                                                        alt={`Gallery ${index + 1}`}
-                                                        className="h-28 w-full"
-                                                    />
-                                                )
-                                            )}
-                                        </div>
-                                    )}
-
-                                    <input
-                                        ref={
-                                            galleryInputRef
-                                        }
-                                        type="file"
-                                        accept="image/*"
-                                        multiple
-                                        className="hidden"
-                                        onChange={
-                                            handleGalleryUpload
-                                        }
-                                    />
-
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            galleryInputRef.current?.click()
-                                        }
-                                        disabled={
-                                            uploading.gallery
-                                        }
-                                        className="flex w-full items-center justify-center rounded-xl border border-dashed border-white/15 bg-white/[0.025] px-4 py-6 text-sm text-gray-400 transition hover:border-indigo-500/50 hover:bg-indigo-500/5 hover:text-white disabled:opacity-50"
-                                    >
-                                        {uploading.gallery
-                                            ? 'Uploading gallery images...'
-                                            : 'Add Gallery Images'}
-                                    </button>
-
-                                    <div className="my-4 flex items-center gap-3">
-                                        <div className="h-px flex-1 bg-white/10" />
-
-                                        <span className="text-xs text-gray-500">
-                                            OR
-                                        </span>
-
-                                        <div className="h-px flex-1 bg-white/10" />
-                                    </div>
-
-                                    {/* Image URL */}
-                                    <input
-                                        type="url"
-                                        value={form.gallery}
-                                        onChange={handleImageUrlChange('gallery')}
-                                        placeholder="https://example.com/banner.jpg"
-                                        className="w-full rounded-xl border border-white/10 bg-[#202020] px-4 py-3 text-sm text-white outline-none placeholder:text-gray-600 focus:border-indigo-500/50"
-                                    />
-
-                                    <p className="mt-2 text-xs text-gray-600">
-                                        Upload an image from your PC or paste an existing image URL.
-                                    </p>
-
-                                </div>
-
+                                <GalleryField
+                                    value={form.gallery}
+                                    onChange={setField}
+                                    folder={`${imgFolder}/gallery`}
+                                    onError={setUploadError}
+                                />
                             </div>
-
                         </Section>
+
+                        {/* Requirements */}
+                        {showRequirements && (
+                            <Section
+                                id="requirements"
+                                title="System requirements"
+                                description="Minimum and recommended PC configuration."
+                                open={openMap.requirements}
+                                onToggle={toggleSection}
+                            >
+                                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                                    <RequirementBlock
+                                        title="Minimum"
+                                        group="minimumRequirement"
+                                        value={form.minimumRequirement}
+                                        onChange={setRequirement}
+                                    />
+                                    <RequirementBlock
+                                        title="Recommended"
+                                        group="recommendedRequirement"
+                                        value={form.recommendedRequirement}
+                                        onChange={setRequirement}
+                                    />
+                                </div>
+                            </Section>
+                        )}
 
                         {/* SEO */}
                         <Section
-                            title="SEO & Tags"
-                            description="Optional search engine metadata and product tags."
+                            id="seo"
+                            title="SEO & tags"
+                            description="Optional search metadata and tags."
+                            open={openMap.seo}
+                            onToggle={toggleSection}
                         >
                             <div className="space-y-4">
                                 <TextareaField
                                     label="SEO JSON"
                                     name="seo"
-                                    value={
-                                        form.seo
-                                    }
-                                    onChange={
-                                        handleChange
-                                    }
-                                    placeholder={`{
-  "metaTitle": "",
-  "metaDescription": "",
-  "keywords": []
-}`}
+                                    value={form.seo}
+                                    onChange={setField}
+                                    mono
+                                    placeholder={`{\n  "metaTitle": "",\n  "metaDescription": "",\n  "keywords": []\n}`}
                                 />
-
-                                <Field
+                                <TagInput
                                     label="Tags"
                                     name="Tags"
-                                    value={
-                                        form.Tags
-                                    }
-                                    onChange={
-                                        handleChange
-                                    }
+                                    value={form.Tags}
+                                    onChange={setField}
                                     placeholder="action, rpg, steam, pc"
+                                    hint="Press Enter or comma"
                                 />
                             </div>
                         </Section>
 
-                        {/* Related products */}
+                        {/* Related */}
                         <Section
-                            title="Related Products"
-                            description="Enter MongoDB product IDs separated by commas."
+                            id="related"
+                            title="Related products"
+                            description="MongoDB product IDs."
+                            open={openMap.related}
+                            onToggle={toggleSection}
                         >
-                            <Field
+                            <TagInput
                                 label="Product IDs"
                                 name="relatedProducts"
-                                value={
-                                    form.relatedProducts
-                                }
-                                onChange={
-                                    handleChange
-                                }
-                                placeholder="68c..., 68d..., 68e..."
+                                value={form.relatedProducts}
+                                onChange={setField}
+                                placeholder="68c…, 68d…"
+                                hint="Press Enter or comma"
                             />
                         </Section>
-
-                        {/* Footer */}
-                        <div className="flex items-center justify-end gap-3 border-t border-white/10 pt-5">
-                            <button
-                                type="button"
-                                onClick={onClose}
-                                disabled={loading}
-                                className="rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-sm font-medium transition hover:bg-white/10 disabled:opacity-50"
-                            >
-                                Cancel
-                            </button>
-
-                            <button
-                                type="submit"
-                                disabled={loading}
-                                className="rounded-xl bg-indigo-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                {loading
-                                    ? 'Saving...'
-                                    : 'Save Changes'}
-                            </button>
-                        </div>
-                    </form>
+                    </div>
                 </div>
-            </div>
+
+                {/* Sticky footer */}
+                <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-white/10 bg-[#17171a] px-5 py-3.5">
+                    <p className="hidden text-xs text-gray-500 sm:block">
+                        <span className="text-red-400">*</span> required · Esc to close
+                    </p>
+                    <div className="ml-auto flex gap-3">
+                        <button
+                            type="button"
+                            onClick={handleClose}
+                            disabled={loading}
+                            className="rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium transition hover:bg-white/10 disabled:opacity-50"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={loading}
+                            className="flex items-center gap-2 rounded-xl bg-indigo-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {loading && <Spinner />}
+                            {loading ? 'Saving…' : 'Save changes'}
+                        </button>
+                    </div>
+                </footer>
+            </form>
+
+            {deleteTarget && (
+                <ConfirmDelete
+                    resource={resource}
+                    target={deleteTarget}
+                    deleting={Boolean(deletingId)}
+                    onCancel={() => setDeleteTarget(null)}
+                    onConfirm={confirmDelete}
+                />
+            )}
         </div>
+    );
+}
+
+/**
+ * The body mounts only while open and is keyed by product id, so the form is
+ * initialised once from the product (no effect + double render) and resets
+ * cleanly when a different product is opened.
+ */
+export default function EditProductModal({ open, product, onClose, onUpdated }) {
+    if (!open || !product) return null;
+    return (
+        <ModalBody
+            key={product._id}
+            product={product}
+            onClose={onClose}
+            onUpdated={onUpdated}
+        />
     );
 }
