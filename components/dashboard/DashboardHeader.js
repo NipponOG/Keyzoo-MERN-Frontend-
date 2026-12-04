@@ -119,12 +119,12 @@ export default function DashboardHeader({ onAddProduct, onClearCache }) {
     return (
         <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h1 className="text-2xl font-bold text-white sm:text-3xl">Welcome back, Nippan 👋</h1>
+                <h1 className="text-2xl font-bold text-white sm:text-3xl">Welcome back, Admin</h1>
                 <p className="mt-1 text-sm text-gray-400">Here's what's happening with your store today.</p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-                <button type="button" onClick={onAddProduct} className="flex h-11 items-center gap-2 rounded-xl bg-indigo-500 px-4 text-sm font-medium text-white hover:bg-indigo-600">
+            <div className="flex flex-wrap items-center justify-center gap-2">
+                <button type="button" onClick={onAddProduct} className="flex h-11 items-center gap-2 rounded-xl bg-indigo-500 px-2.5 text-sm font-medium text-white hover:bg-indigo-600">
                     <HugeiconsIcon icon={Add02Icon} size={20} />
                     Add Product
                 </button>
@@ -161,9 +161,9 @@ export default function DashboardHeader({ onAddProduct, onClearCache }) {
                     )}
                 </div>
 
-                <button type="button" onClick={onClearCache} className={iconButton} title="Clear Cache" aria-label="Clear Cache">
+                {/* <button type="button" onClick={onClearCache} className={iconButton} title="Clear Cache" aria-label="Clear Cache">
                     <MdCached size={22} />
-                </button>
+                </button> */}
                 <Link href="/admin/settings" className={iconButton} title="Settings" aria-label="Settings">
                     <FiSettings size={20} />
                 </Link>
