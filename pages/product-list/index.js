@@ -1,98 +1,139 @@
-import { useEffect, useState } from "react"
+// pages/products.js  (use your existing file name for this page)
+import { useDeferredValue, useMemo, useState } from "react"
 import Head from "next/head"
 import AZNav from "@/components/AZNav"
-import AZDirectoryProduct from "@/components/AZDirectoryProduct"
-import { buildAZMap } from "@/lib/buildAZMap"
+import AZDirectory from "@/components/AZDirectory"
+import AZSearch from "@/components/AZSearch"
 import { apiFetch } from "@/lib/api"
+import { buildAZIndex, hydrateIndex, filterIndex, buildHighlighter } from "@/lib/buildAZIndex"
+import { useActiveLetter } from "@/hook/useActiveLetter"
 
-export default function ProductCollectionListPage() {
-    const [search, setSearch] = useState("")
-    const [activeLetter, setActiveLetter] = useState("A")
-    const [azData, setAzData] = useState({})
-    const [loading, setLoading] = useState(true)
+// Built at build time and refreshed in the background every 10 minutes:
+// no loading spinner, no layout shift, and the full list is in the HTML for search engines.
+// If the API fails during a refresh, Next keeps serving the last good page (a thrown error is intentional).
+export async function getStaticProps() {
+    const [productsJson, giftCardsJson] = await Promise.all([
+        apiFetch("/products/catalog"),
+        apiFetch("/gift-cards/catalog"),
+    ])
 
-    useEffect(() => {
-        const fetchCatalog = async () => {
-            try {
-                console.log(
-                    "Catalog API:",
-                    process.env.NEXT_PUBLIC_API_URL
-                )
-                const [productsJson, giftCardsJson] =
-                    await Promise.all([
-                        apiFetch("/products/catalog"),
-                        apiFetch("/gift-cards/catalog"),
-                    ])
-                const products = (productsJson?.data || []).map((item) => ({
-                    ...item,
-                    type: "product",
-                }))
+    const items = [
+        ...(productsJson?.data || []).map((i) => ({ ...i, type: "product" })),
+        ...(giftCardsJson?.data || []).map((i) => ({ ...i, type: "gift-card" })),
+    ]
 
-                const giftCards = (giftCardsJson?.data || []).map((item) => ({
-                    ...item,
-                    type: "gift-card",
-                }))
+    return { props: { sections: buildAZIndex(items) }, revalidate: 600 }
+}
 
-                setAzData(
-                    buildAZMap([
-                        ...products,
-                        ...giftCards,
-                    ])
-                )
-            } catch (error) {
-                console.error("Failed to fetch catalog:", error)
-                setAzData({})
-            } finally {
-                setLoading(false)
-            }
+const FILTERS = [
+    { id: "all", label: "All" },
+    { id: "product", label: "Products" },
+    { id: "gift-card", label: "Gift cards" },
+]
+
+export default function ProductCollectionListPage({ sections: raw }) {
+    const [query, setQuery] = useState("")
+    const [type, setType] = useState("all")
+    const deferred = useDeferredValue(query) // typing stays instant on large catalogs
+
+    const index = useMemo(() => hydrateIndex(raw), [raw])
+
+    const counts = useMemo(() => {
+        const c = { all: 0, product: 0, "gift-card": 0 }
+        for (const s of index) for (const it of s.items) (c.all++, c[it.type]++)
+        return c
+    }, [index])
+
+    const { sections, total, re } = useMemo(() => {
+        const sections = filterIndex(index, deferred, type)
+        return {
+            sections,
+            total: sections.reduce((n, s) => n + s.items.length, 0),
+            re: buildHighlighter(deferred),
         }
+    }, [index, deferred, type])
 
-        fetchCatalog()
-    }, [])
+    const letters = useMemo(() => sections.map((s) => s.letter), [sections])
+    const available = useMemo(() => new Set(letters), [letters])
+    const { active, select } = useActiveLetter(letters)
+
+    const q = deferred.trim()
+    const showSummary = q || type !== "all"
+    const showFilters = counts.product > 0 && counts["gift-card"] > 0
 
     return (
         <>
             <Head>
                 <title>All Products A–Z | Keyzoo</title>
+                <meta name="description" content="Browse every game and gift card on Keyzoo, listed alphabetically." />
             </Head>
 
             <section className="min-h-screen text-white">
                 <div className="mx-auto max-w-7xl px-6 py-16">
-
-                    {/* Header */}
-                    <div className="mb-10 flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-                        <h1 className="text-3xl font-semibold tracking-tight">
-                            All Listed Products
-                        </h1>
-
-                        <div className="w-full max-w-md">
-                            <input
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Search products…"
-                                className="w-full rounded-lg bg-[#111] border border-white/10 px-4 py-2.5 text-lg text-white placeholder:text-white/40 focus:outline-none"
-                            />
+                    <div className="mb-8 flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+                        <div>
+                            <h1 className="text-3xl font-semibold tracking-tight">All Listed Products</h1>
+                            <p className="mt-1 text-white/50">{counts.all.toLocaleString()} listings</p>
                         </div>
+                        <AZSearch
+                            value={query}
+                            onChange={setQuery}
+                            placeholder="Search products"
+                            label="Search products"
+                        />
                     </div>
 
-                    {/* Sticky A–Z Nav */}
-                    {!loading && (
-                        <AZNav
-                            activeLetter={activeLetter}
-                            data={azData}
-                        />
+                    {showFilters && (
+                        <div className="mb-6 flex gap-2" role="group" aria-label="Filter by type">
+                            {FILTERS.map((f) => (
+                                <button
+                                    key={f.id}
+                                    type="button"
+                                    aria-pressed={type === f.id}
+                                    onClick={() => setType(f.id)}
+                                    className={`rounded-full border px-4 py-1.5 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400 ${type === f.id
+                                            ? "border-blue-400/40 bg-blue-500/15 text-blue-300"
+                                            : "border-white/10 text-white/60 hover:text-white"
+                                        }`}
+                                >
+                                    {f.label} <span className="text-white/40">{counts[f.id].toLocaleString()}</span>
+                                </button>
+                            ))}
+                        </div>
                     )}
 
-                    {/* Directory */}
-                    {!loading && (
-                        <AZDirectoryProduct
-                            data={azData}
-                            search={search}
-                            onActiveChange={setActiveLetter}
-                            type="product"
-                        />
-                    )}
+                    <AZNav active={active} available={available} onSelect={select} />
 
+                    <p aria-live="polite" className="mb-4 min-h-5 text-sm text-white/50">
+                        {showSummary
+                            ? `${total.toLocaleString()} ${total === 1 ? "result" : "results"}${q ? ` for “${q}”` : ""}`
+                            : ""}
+                    </p>
+
+                    {sections.length ? (
+                        <AZDirectory sections={sections} re={re} />
+                    ) : (
+                        <div className="border-t border-white/10 py-16">
+                            {counts.all === 0 ? (
+                                <p className="text-xl font-medium">No products are listed yet.</p>
+                            ) : (
+                                <>
+                                    <p className="text-xl font-medium">Nothing matches{q ? ` “${q}”` : " this filter"}</p>
+                                    <p className="mt-2 text-white/60">Try a shorter search or a different filter.</p>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setQuery("")
+                                            setType("all")
+                                        }}
+                                        className="mt-5 rounded-lg bg-white/10 px-4 py-2 hover:bg-white/15"
+                                    >
+                                        Reset search and filters
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    )}
                 </div>
             </section>
         </>
