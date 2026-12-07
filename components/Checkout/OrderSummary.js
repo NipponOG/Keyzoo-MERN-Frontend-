@@ -1,741 +1,184 @@
-import Image from "next/image";
-import { CiTrash } from "react-icons/ci";
-import { LuPlus, LuMinus } from "react-icons/lu";
-import { useEffect, useState } from "react";
-import { useAuth } from "@/context/AuthContext";
-import { apiFetch } from "@/lib/api";
-import useCurrency from "@/hook/useCurrency";
+// components/Checkout/OrderSummary.js
+import { useCallback, useMemo, useRef, useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/router"
+import { LuLock, LuMail } from "react-icons/lu"
+import { useAuth } from "@/context/AuthContext"
+import { apiFetch } from "@/lib/api"
+import { calcServiceFee } from "@/lib/fees"
+import { policy } from "@/data/legal/policyConfig"
+import useCurrency from "@/hook/useCurrency"
+import { useCheckoutPayment } from "@/hook/useCheckoutPayment"
+import CartLine from "./CartLine"
+import CouponBox from "./CouponBox"
 
-export default function OrderSummary({
-    cartItems,
-    onRemove,
-    onIncrease,
-    onDecrease,
-    selectedPayment,
-}) {
-    const { jwt } = useAuth();
-    const { symbol } = useCurrency();
+export default function OrderSummary({ cartItems, option, onRemove, onIncrease, onDecrease }) {
+    const router = useRouter()
+    const { jwt, user } = useAuth()
+    const { symbol, code } = useCurrency()
+    // Charge the currency the buyer is SHOWN. The old code always sent "INR" while displaying other symbols.
+    const currency = code || "INR"
 
-    const [loading, setLoading] = useState(false);
-    const [cashfree, setCashfree] = useState(null);
-    const [razorpayLoaded, setRazorpayLoaded] = useState(false);
+    const { pay, loading, error, setError } = useCheckoutPayment({ option, jwt, user })
+    const [applied, setApplied] = useState(null)
+    const [agreed, setAgreed] = useState(false)
+    const [consentError, setConsentError] = useState(false)
+    const consentRef = useRef(null)
 
-    const [couponCode, setCouponCode] = useState("");
-    const [appliedCoupon, setAppliedCoupon] = useState(null);
-    const [couponLoading, setCouponLoading] = useState(false);
-    const [couponError, setCouponError] = useState("");
+    const fmt = (minor) => `${symbol} ${(minor / 100).toFixed(2)}`
 
-    useEffect(() => {
-        const existingScript = document.querySelector(
-            'script[src="https://sdk.cashfree.com/js/v3/cashfree.js"]'
-        );
+    // Money is handled in integer minor units, so 0.1 + 0.2 style float errors can never show up.
+    const subtotalMinor = useMemo(
+        () => cartItems.reduce((t, i) => t + Math.round(Number(i.price || 0) * 100) * Number(i.quantity || 0), 0),
+        [cartItems]
+    )
 
-        const initializeCashfree = () => {
-            if (!window.Cashfree) {
-                console.error(
-                    "❌ Cashfree SDK is not available."
-                );
-                return;
-            }
+    // A coupon is valid only for the exact subtotal it was applied to. If the cart changes (here, in another
+    // tab, or while the request was in flight) it drops out automatically instead of showing a wrong discount.
+    const coupon = applied && applied.subtotalMinor === subtotalMinor ? applied : null
+    const afterDiscountMinor = coupon ? Math.max(0, coupon.totalMinor) : subtotalMinor
+    const discountMinor = subtotalMinor - afterDiscountMinor
+    const { feeMinor, totalMinor } = useMemo(
+        () => calcServiceFee({ amountMinor: afterDiscountMinor, method: option.feeMethod, currency }),
+        [afterDiscountMinor, option.feeMethod, currency]
+    )
 
-            const instance = window.Cashfree({
-                mode:
-                    process.env.CASHFREE_ENVIRONMENT ||
-                    "sandbox",
-            });
+    const items = useMemo(
+        () => cartItems.map((i) => ({ id: i.id, type: i.type || "product", quantity: Number(i.quantity || 1) })),
+        [cartItems]
+    )
 
-            setCashfree(instance);
-        };
+    const applyCoupon = useCallback(
+        async (codeText) => {
+            if (!jwt) throw new Error("Please log in to apply a coupon.")
+            if (subtotalMinor <= 0) throw new Error("Your cart total must be greater than zero.")
+            const requested = subtotalMinor
+            const data = await apiFetch("/coupons/apply", {
+                method: "POST",
+                headers: { Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" },
+                body: JSON.stringify({ code: codeText, subtotal: requested / 100 }),
+            })
+            if (!data?.success || !data?.pricing) throw new Error(data?.message || "Unable to apply coupon.")
+            setApplied({
+                code: data.coupon?.code ?? codeText,
+                subtotalMinor: requested,
+                totalMinor: Math.round(Number(data.pricing.total || 0) * 100),
+            })
+        },
+        [jwt, subtotalMinor]
+    )
 
-        if (existingScript) {
-            if (window.Cashfree) {
-                initializeCashfree();
-            } else {
-                existingScript.addEventListener(
-                    "load",
-                    initializeCashfree
-                );
-            }
-
-            return;
+    const handlePay = () => {
+        if (loading) return
+        setError("")
+        if (!jwt) return router.push(`/sign-in?redirect=${encodeURIComponent(router.asPath)}`)
+        if (!items.length) return setError("Your cart is empty.")
+        if (!agreed) {
+            setConsentError(true)
+            consentRef.current?.focus()
+            return
         }
+        pay({ items, currency, couponCode: coupon?.code, expectedTotalMinor: totalMinor })
+    }
 
-        const script = document.createElement("script");
-
-        script.src =
-            "https://sdk.cashfree.com/js/v3/cashfree.js";
-
-        script.async = true;
-
-        script.onload = initializeCashfree;
-
-        script.onerror = () => {
-            console.error(
-                "❌ Failed to load Cashfree SDK."
-            );
-        };
-
-        document.body.appendChild(script);
-
-        return () => {
-            script.onload = null;
-            script.onerror = null;
-        };
-    }, []);
-
-    useEffect(() => {
-        const existingScript = document.querySelector(
-            'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
-        );
-
-        const handleLoad = () => {
-            setRazorpayLoaded(true);
-        };
-
-        if (existingScript) {
-            if (window.Razorpay) {
-                setRazorpayLoaded(true);
-            } else {
-                existingScript.addEventListener(
-                    "load",
-                    handleLoad
-                );
-            }
-
-            return;
-        }
-
-        const script = document.createElement("script");
-
-        script.src =
-            "https://checkout.razorpay.com/v1/checkout.js";
-
-        script.async = true;
-
-        script.onload = handleLoad;
-
-        script.onerror = () => {
-            console.error(
-                "❌ Failed to load Razorpay Checkout SDK."
-            );
-
-            setRazorpayLoaded(false);
-        };
-
-        document.body.appendChild(script);
-
-        return () => {
-            script.onload = null;
-            script.onerror = null;
-        };
-    }, []);
-
-    /*
-     * Frontend subtotal is only for display.
-     *
-     * The backend is the source of truth for:
-     * - price
-     * - discount
-     * - stock
-     * - total
-     * - order snapshot
-     */
-    const subtotal = cartItems.reduce(
-        (total, item) =>
-            total +
-            Number(item.price || 0) *
-            Number(item.quantity || 0),
-        0
-    );
-
-    const isStripePayment = selectedPayment === "Debit / Credit Card" || selectedPayment === "AMEX";
-    const isCashfreePayment = selectedPayment === "Cashfree";
-    const isRazorpayPayment = selectedPayment === "Razorpay";
-
-    const handleApplyCoupon = async () => {
-        if (couponLoading) {
-            return;
-        }
-
-        const code = couponCode.trim();
-
-        if (!code) {
-            setCouponError("Please enter a coupon code.");
-            return;
-        }
-
-        if (subtotal <= 0) {
-            setCouponError("Your cart total must be greater than zero.");
-            return;
-        }
-
-        if (!jwt) {
-            setCouponError("Please log in to apply a coupon.");
-            return;
-        }
-
-        try {
-            setCouponLoading(true);
-            setCouponError("");
-
-            const data = await apiFetch(
-                "/coupons/apply",
-                {
-                    method: "POST",
-                    headers: {
-                        Authorization: `Bearer ${jwt}`,
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
-                        code,
-                        subtotal,
-                    }),
-                }
-            );
-
-            if (!data?.success || !data?.pricing) {
-                throw new Error(
-                    "Unable to apply coupon."
-                );
-            }
-
-            setAppliedCoupon({
-                id: data.coupon?.id ?? null,
-                code: data.coupon?.code ?? code.toUpperCase(),
-                discountType:
-                    data.coupon?.discountType ?? null,
-                discountValue:
-                    data.coupon?.discountValue ?? null,
-                subtotal:
-                    Number(data.pricing.subtotal || 0),
-                discount:
-                    Number(data.pricing.discount || 0),
-                total:
-                    Number(data.pricing.total || 0),
-            });
-
-            setCouponCode(
-                data.coupon?.code ??
-                code.toUpperCase()
-            );
-        } catch (error) {
-            setAppliedCoupon(null);
-
-            setCouponError(
-                error.message ||
-                "Unable to apply coupon."
-            );
-        } finally {
-            setCouponLoading(false);
-        }
-    };
-
-    const clearAppliedCoupon = () => {
-        setAppliedCoupon(null);
-        setCouponError("");
-    };
-
-    const handleRemoveItem = (itemId) => {
-        clearAppliedCoupon();
-        onRemove(itemId);
-    };
-
-    const handleIncreaseItem = (itemId) => {
-        clearAppliedCoupon();
-        onIncrease(itemId);
-    };
-
-    const handleDecreaseItem = (itemId) => {
-        clearAppliedCoupon();
-        onDecrease(itemId);
-    };
-
-    const handleCheckout = async () => {
-        if (loading) {
-            return;
-        }
-
-        if (!jwt) {
-            alert("Please log in to continue checkout.");
-            return;
-        }
-
-        if (!cartItems.length) {
-            alert("Your cart is empty.");
-            return;
-        }
-
-        if (!isStripePayment && !isCashfreePayment && !isRazorpayPayment) {
-            alert(
-                "This payment method is not available yet."
-            );
-            return;
-        }
-
-        try {
-            setLoading(true);
-
-            const items = cartItems.map((item) => ({
-                id: item.id,
-                type: item.type || "product",
-                quantity: Number(item.quantity || 1),
-            }));
-
-            let data;
-
-            if (isStripePayment) {
-                data = await apiFetch(
-                    "/payments/stripe/create-checkout",
-                    {
-                        method: "POST",
-                        headers: {
-                            Authorization: `Bearer ${jwt}`,
-                            "Content-Type": "application/json",
-                        },
-                        body: JSON.stringify({
-                            items,
-                            currency: "INR",
-                            couponCode:
-                                appliedCoupon?.code || null,
-                        }),
-                    }
-                );
-
-                if (!data?.checkout?.url) {
-                    console.error(
-                        "❌ Stripe checkout response does not contain checkout URL:",
-                        data
-                    );
-
-                    throw new Error(
-                        "Unable to create Stripe checkout."
-                    );
-                }
-
-                window.location.href =
-                    data.checkout.url;
-
-                return;
-            }
-
-            if (isCashfreePayment) {
-                if (!cashfree) {
-                    throw new Error(
-                        "Cashfree checkout is still loading. Please try again."
-                    );
-                }
-
-                data = await apiFetch(
-                    "/payments/cashfree/create-checkout",
-                    {
-                        method: "POST",
-                        headers: {
-                            Authorization: `Bearer ${jwt}`,
-                            "Content-Type": "application/json",
-                        },
-                        body: JSON.stringify({
-                            items,
-                            currency: "INR",
-                            couponCode:
-                                appliedCoupon?.code || null,
-                        }),
-                    }
-                );
-
-                const paymentSessionId =
-                    data?.checkout?.paymentSessionId;
-
-                if (!paymentSessionId) {
-                    console.error(
-                        "❌ Cashfree checkout response does not contain payment session ID:",
-                        data
-                    );
-
-                    throw new Error(
-                        "Unable to create Cashfree checkout."
-                    );
-                }
-
-                const checkoutResult =
-                    await cashfree.checkout({
-                        paymentSessionId,
-                        redirectTarget: "_self",
-                    });
-
-                if (checkoutResult?.error) {
-                    console.error(
-                        "❌ Cashfree checkout error:",
-                        checkoutResult.error
-                    );
-
-                    throw new Error(
-                        checkoutResult.error.message ||
-                        "Unable to open Cashfree checkout."
-                    );
-                }
-            }
-
-            if (isRazorpayPayment) {
-                if (!razorpayLoaded || !window.Razorpay) {
-                    throw new Error(
-                        "Razorpay checkout is still loading. Please try again."
-                    );
-                }
-
-                data = await apiFetch(
-                    "/payments/razorpay/create-checkout",
-                    {
-                        method: "POST",
-                        headers: {
-                            Authorization: `Bearer ${jwt}`,
-                            "Content-Type": "application/json",
-                        },
-                        body: JSON.stringify({
-                            items,
-                            currency: "INR",
-                            couponCode:
-                                appliedCoupon?.code || null,
-                        }),
-                    }
-                );
-
-                const razorpayOrderId =
-                    data?.checkout?.orderId;
-
-                const razorpayKeyId =
-                    data?.checkout?.keyId;
-
-                const razorpayAmount =
-                    data?.checkout?.amount;
-
-                if (
-                    !razorpayOrderId ||
-                    !razorpayKeyId ||
-                    !razorpayAmount
-                ) {
-                    console.error(
-                        "❌ Razorpay checkout response is incomplete:",
-                        data
-                    );
-
-                    throw new Error(
-                        "Unable to create Razorpay checkout."
-                    );
-                }
-
-                const options = {
-                    key: razorpayKeyId,
-
-                    amount: razorpayAmount,
-
-                    currency:
-                        data?.checkout?.currency ||
-                        "INR",
-
-                    name: "Keyzoo",
-
-                    description:
-                        "Digital Game / Gift Card Purchase",
-
-                    order_id: razorpayOrderId,
-
-                    handler: function (response) {
-                        console.log(
-                            "✅ Razorpay checkout completed:",
-                            response
-                        );
-
-                        /*
-                         * Do not mark the order paid here.
-                         *
-                         * The backend Razorpay webhook is the
-                         * authoritative payment confirmation.
-                         */
-                        window.location.href =
-                            `/checkout/success?order=${encodeURIComponent(
-                                data.order.orderNumber
-                            )}`;
-                    },
-
-                    modal: {
-                        ondismiss: function () {
-                            setLoading(false);
-                        },
-                    },
-
-                    theme: {
-                        color: "#814DE5",
-                    },
-                };
-
-                const razorpay =
-                    new window.Razorpay(options);
-
-                razorpay.on(
-                    "payment.failed",
-                    function (response) {
-                        console.error(
-                            "❌ Razorpay payment failed:",
-                            response?.error
-                        );
-
-                        setLoading(false);
-
-                        alert(
-                            response?.error?.description ||
-                            "Razorpay payment failed. Please try again."
-                        );
-                    }
-                );
-
-                razorpay.open();
-
-                return;
-            }
-
-        } catch (error) {
-            console.error(
-                "Checkout error:",
-                error
-            );
-
-            alert(
-                error.message ||
-                "Unable to start checkout. Please try again."
-            );
-
-            setLoading(false);
-        }
-    };
+    const empty = cartItems.length === 0
 
     return (
-        <div className="bg-[#1a1a1a] p-6 rounded-lg space-y-4">
-            <h2 className="text-lg font-bold">
-                Order Summary
-            </h2>
+        <aside className="space-y-5 rounded-2xl border border-white/10 bg-[#161616] p-5 sm:p-6">
+            <h2 className="text-lg font-semibold text-white">Order summary</h2>
 
-            {cartItems.length === 0 ? (
-                <div className="py-8 text-center text-sm text-gray-500">
-                    Your cart is empty.
-                </div>
+            {empty ? (
+                <p className="py-8 text-center text-sm text-gray-500">Your cart is empty.</p>
             ) : (
                 <ul className="space-y-4">
-                    {cartItems.map((item) => {
-                        const image =
-                            typeof item.image ===
-                                "string" &&
-                                item.image.trim()
-                                ? item.image
-                                : "/keyzoo-fallback.png";
-
-                        return (
-                            <li
-                                key={item.id}
-                                className="flex gap-4"
-                            >
-                                <div className="relative h-[100px] w-[70px] shrink-0 overflow-hidden rounded sm:h-[120px] sm:w-[90px]">
-                                    <Image
-                                        src={image}
-                                        alt={
-                                            item.title ||
-                                            "Product"
-                                        }
-                                        fill
-                                        sizes="90px"
-                                        className="object-cover"
-                                        unoptimized={
-                                            image.startsWith(
-                                                "http"
-                                            )
-                                        }
-                                    />
-                                </div>
-
-                                <div className="flex min-w-0 flex-1 flex-col">
-                                    <h3 className="line-clamp-2 break-words text-sm font-semibold leading-tight text-white">
-                                        {item.title}
-                                    </h3>
-
-                                    <div className="mt-3 flex items-center gap-1 text-xs text-gray-400">
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                handleRemoveItem(
-                                                    item.id
-                                                )
-                                            }
-                                            disabled={loading}
-                                            className="disabled:opacity-50"
-                                            aria-label="Remove item"
-                                        >
-                                            <CiTrash className="text-2xl text-white" />
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                handleDecreaseItem(
-                                                    item.id
-                                                )
-                                            }
-                                            disabled={
-                                                loading ||
-                                                Number(
-                                                    item.quantity ||
-                                                    0
-                                                ) <= 1
-                                            }
-                                            className="flex h-[24px] w-[24px] items-center justify-center rounded bg-[#1a1a1a] text-white disabled:opacity-40"
-                                            aria-label="Decrease quantity"
-                                        >
-                                            <LuMinus className="text-xl" />
-                                        </button>
-
-                                        <span className="flex h-[24px] w-[24px] items-center justify-center rounded text-white">
-                                            {item.quantity}
-                                        </span>
-
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                handleIncreaseItem(
-                                                    item.id
-                                                )
-                                            }
-                                            disabled={loading}
-                                            className="flex h-[24px] w-[24px] items-center justify-center rounded bg-[#1a1a1a] text-white disabled:opacity-40"
-                                            aria-label="Increase quantity"
-                                        >
-                                            <LuPlus className="text-xl" />
-                                        </button>
-                                    </div>
-                                </div>
-                            </li>
-                        );
-                    })}
+                    {cartItems.map((item) => (
+                        <CartLine
+                            key={`${item.type || "product"}-${item.id}`}
+                            item={item}
+                            symbol={symbol}
+                            disabled={loading}
+                            onRemove={onRemove}
+                            onIncrease={onIncrease}
+                            onDecrease={onDecrease}
+                        />
+                    ))}
                 </ul>
             )}
 
-            <div className="border-t border-gray-700 pt-4 space-y-4 text-sm">
-                <div>
-                    <div className="flex gap-2">
-                        <input
-                            type="text"
-                            value={couponCode}
-                            onChange={(event) => {
-                                setCouponCode(
-                                    event.target.value.toUpperCase()
-                                );
-                                setCouponError("");
-                            }}
-                            onKeyDown={(event) => {
-                                if (event.key === "Enter") {
-                                    event.preventDefault();
-                                    handleApplyCoupon();
-                                }
-                            }}
-                            placeholder="Coupon code"
-                            disabled={couponLoading || loading}
-                            className="min-w-0 flex-1 rounded-md border border-gray-700 bg-[#111111] px-3 py-2.5 text-sm text-white outline-none transition placeholder:text-gray-500 focus:border-blue-500 disabled:opacity-50"
-                        />
+            <div className="space-y-4 border-t border-white/10 pt-4 text-sm">
+                <CouponBox
+                    appliedCode={coupon?.code}
+                    notice={applied && !coupon ? "Your cart changed, so please apply the coupon again." : ""}
+                    disabled={loading || empty}
+                    onApply={applyCoupon}
+                    onRemove={() => setApplied(null)}
+                />
 
-                        <button
-                            type="button"
-                            onClick={handleApplyCoupon}
-                            disabled={
-                                couponLoading ||
-                                loading ||
-                                !couponCode.trim()
-                            }
-                            className={`rounded-md px-4 py-2.5 text-sm font-semibold text-white transition ${couponLoading ||
-                                loading ||
-                                !couponCode.trim()
-                                ? "cursor-not-allowed bg-gray-600"
-                                : "bg-blue-600 hover:bg-blue-500"
-                                }`}
-                        >
-                            {couponLoading
-                                ? "Applying..."
-                                : "Apply"}
-                        </button>
-                    </div>
-
-                    {couponError && (
-                        <p className="mt-2 text-xs text-red-400">
-                            {couponError}
-                        </p>
-                    )}
-
-                    {appliedCoupon && !couponError && (
-                        <p className="mt-2 text-xs text-green-400">
-                            Coupon{" "}
-                            <span className="font-semibold">
-                                {appliedCoupon.code}
-                            </span>{" "}
-                            applied successfully.
-                        </p>
-                    )}
-                </div>
-
-                <div className="space-y-1">
+                <dl className="space-y-2 text-gray-300">
                     <div className="flex justify-between">
-                        <span>Subtotal</span>
-
-                        <span>
-                            {symbol}{" "}
-                            {subtotal.toFixed(2)}
-                        </span>
+                        <dt>Subtotal</dt>
+                        <dd>{fmt(subtotalMinor)}</dd>
                     </div>
-
-                    {appliedCoupon && (
+                    {discountMinor > 0 && (
                         <div className="flex justify-between text-green-400">
-                            <span>Discount</span>
-
-                            <span>
-                                -{symbol}{" "}
-                                {appliedCoupon.discount.toFixed(2)}
-                            </span>
+                            <dt>Discount</dt>
+                            <dd>-{fmt(discountMinor)}</dd>
                         </div>
                     )}
-
-                    <div className="flex justify-between pt-1 font-bold text-lg">
-                        <span>Total</span>
-
-                        <span>
-                            {symbol}{" "}
-                            {(
-                                appliedCoupon?.total ??
-                                subtotal
-                            ).toFixed(2)}
-                        </span>
+                    {feeMinor > 0 && (
+                        <div className="flex justify-between">
+                            <dt>{policy.fees.label}</dt>
+                            <dd>{fmt(feeMinor)}</dd>
+                        </div>
+                    )}
+                    <div className="flex justify-between border-t border-white/10 pt-3 text-lg font-semibold text-white">
+                        <dt>Total</dt>
+                        <dd>{fmt(totalMinor)}</dd>
                     </div>
-                </div>
+                </dl>
             </div>
 
-            <p className="text-xs text-gray-500">
-                By proceeding through checkout, I
-                acknowledge I have read and accepted the
-                Terms and Conditions including the Privacy
-                Policy and Refund Policy.
-            </p>
+            <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-gray-400">
+                <input
+                    ref={consentRef}
+                    type="checkbox"
+                    checked={agreed}
+                    onChange={(e) => {
+                        setAgreed(e.target.checked)
+                        setConsentError(false)
+                    }}
+                    aria-invalid={consentError}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-blue-500"
+                />
+                <span>
+                    I agree to the{" "}
+                    <Link href="/terms-and-conditions" target="_blank" className="text-blue-300 underline">Terms and Conditions</Link>,{" "}
+                    <Link href="/privacy-policy" target="_blank" className="text-blue-300 underline">Privacy Policy</Link> and{" "}
+                    <Link href="/refund-policy" target="_blank" className="text-blue-300 underline">Refund Policy</Link>. I want my digital
+                    content delivered immediately and understand that revealing my key ends my right to cancel.
+                </span>
+            </label>
+            {consentError && (
+                <p role="alert" className="-mt-3 text-xs text-red-400">Please confirm the box above to continue.</p>
+            )}
+
+            {error && (
+                <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>
+            )}
 
             <button
                 type="button"
-                onClick={handleCheckout}
-                disabled={
-                    loading ||
-                    cartItems.length === 0
-                }
-                className={`w-full ${loading ||
-                    cartItems.length === 0
-                    ? "cursor-not-allowed bg-gray-500"
-                    : "bg-blue-600 hover:bg-blue-500"
-                    } rounded py-4 font-semibold text-white transition sm:py-3`}
+                onClick={handlePay}
+                disabled={loading || empty}
+                className="w-full rounded-xl bg-blue-600 py-3.5 font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-gray-600"
             >
-                {loading
-                    ? "Processing..."
-                    : "Pay Now"}
+                {loading ? "Processing…" : `Pay ${fmt(totalMinor)}`}
             </button>
-        </div>
-    );
+
+            <ul className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-xs text-gray-500">
+                <li className="flex items-center gap-1.5"><LuLock /> Secure payment</li>
+                <li className="flex items-center gap-1.5"><LuMail /> Instant email delivery</li>
+            </ul>
+        </aside>
+    )
 }

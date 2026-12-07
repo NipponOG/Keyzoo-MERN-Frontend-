@@ -1,73 +1,56 @@
-import Image from "next/image";
+// components/Checkout/PaymentMethods.js
+import { memo } from "react"
+import Image from "next/image"
+import StepCard from "./StepCard"
+import { policy } from "@/data/legal/policyConfig"
+import { describeRule } from "@/lib/fees"
 
-export default function PaymentMethods({
-    selectedPayment,
-    onSelectPayment,
-}) {
-    const paymentMethods = [
-        {
-            name: "Debit / Credit Card",
-            logo: "/payments_payicon/visa.svg",
-        },
-        {
-            name: "AMEX",
-            logo: "/payments_payicon/amex.svg",
-        },
-        {
-            name: "Cashfree",
-            logo: "/payments_payicon/Cashfree_Payments_idzBxeINHs_0.svg",
-        },
-        {
-            name: "Razorpay",
-            logo: "/payments_payicon/Razorpay_idJPs0Yq7Y_1.svg",
-        },
-    ];
-
+function PaymentMethods({ options, selectedId, onSelect, currency }) {
     return (
-        <div className="space-y-4">
-            {paymentMethods.map((method) => (
-                <label
-                    key={method.name}
-                    className={`flex items-center justify-between bg-[#1a1a1a] px-4 py-3 rounded-lg cursor-pointer transition ${selectedPayment === method.name
-                            ? "ring-2 ring-blue-500"
-                            : ""
-                        }`}
-                    onClick={() =>
-                        onSelectPayment(method.name)
-                    }
-                >
-                    <div className="flex items-center gap-4">
-                        <input
-                            type="radio"
-                            name="paymentMethod"
-                            checked={
-                                selectedPayment ===
-                                method.name
-                            }
-                            onChange={() =>
-                                onSelectPayment(
-                                    method.name
-                                )
-                            }
-                            className="form-radio accent-blue-500 w-5 h-5"
-                        />
+        <StepCard step={2} title="Payment method">
+            <fieldset>
+                <legend className="sr-only">Choose how to pay</legend>
+                <div className="space-y-3">
+                    {options.map((o) => {
+                        const checked = selectedId === o.id
+                        const fee = policy.fees.serviceFeeEnabled ? describeRule(policy.payments.methods[o.feeMethod], currency) : null
+                        return (
+                            <label
+                                key={o.id}
+                                className={`flex cursor-pointer items-center gap-4 rounded-xl border px-4 py-3 transition ${checked ? "border-blue-500 bg-blue-500/10" : "border-white/10 bg-[#1b1b1b] hover:border-white/25"
+                                    }`}
+                            >
+                                <input
+                                    type="radio"
+                                    name="paymentMethod"
+                                    value={o.id}
+                                    checked={checked}
+                                    onChange={() => onSelect(o.id)}
+                                    className="peer sr-only"
+                                />
+                                <span className="h-5 w-5 shrink-0 rounded-full border-2 border-white/30 peer-checked:border-blue-500 peer-checked:bg-blue-500 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-black" />
 
-                        <div className="flex items-center justify-center w-[88px] h-[42px] sm:w-[100px] sm:h-[44px] bg-white rounded-md overflow-hidden">
-                            <Image
-                                src={method.logo}
-                                alt={method.name}
-                                width={100}
-                                height={44}
-                                className="w-full h-full object-contain p-1"
-                            />
-                        </div>
-                    </div>
+                                <span className="flex h-[40px] w-[84px] shrink-0 items-center justify-center overflow-hidden rounded-md bg-white">
+                                    <Image src={o.logo} alt="" width={84} height={40} className="h-full w-full object-contain p-1" />
+                                </span>
 
-                    <span className="text-[0.875rem] text-gray-300">
-                        {method.name}
-                    </span>
-                </label>
-            ))}
-        </div>
-    );
+                                <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-sm font-medium text-white">{o.name}</span>
+                                    <span className="block truncate text-xs text-gray-500">{o.hint}</span>
+                                </span>
+
+                                {fee && (
+                                    <span className={`shrink-0 text-xs ${fee === "No fee" ? "text-green-400" : "text-gray-400"}`}>
+                                        {fee === "No fee" ? fee : `Fee ${fee}`}
+                                    </span>
+                                )}
+                            </label>
+                        )
+                    })}
+                </div>
+            </fieldset>
+        </StepCard>
+    )
 }
+
+export default memo(PaymentMethods)
