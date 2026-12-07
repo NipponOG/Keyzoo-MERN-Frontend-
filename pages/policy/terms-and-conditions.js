@@ -1,9 +1,7 @@
-import React from 'react'
+// pages/terms-and-conditions.js
+import LegalLayout from "@/components/legal/LegalLayout"
+import { terms } from "@/data/legal/terms"
 
-const termsAndConditions = () => {
-    return (
-        <div>terms-and-conditions</div>
-    )
+export default function TermsPage() {
+    return <LegalLayout doc={terms} current="terms" />
 }
-
-export default termsAndConditions

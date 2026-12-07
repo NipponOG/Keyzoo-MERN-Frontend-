@@ -1,9 +1,7 @@
-import React from 'react'
+// pages/refund-policy.js
+import LegalLayout from "@/components/legal/LegalLayout"
+import { refund } from "@/data/legal/refund"
 
-const refundPolicy = () => {
-    return (
-        <div>refund-policy</div>
-    )
+export default function RefundPage() {
+    return <LegalLayout doc={refund} current="refund" />
 }
-
-export default refundPolicy
