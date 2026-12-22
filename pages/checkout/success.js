@@ -388,7 +388,7 @@ export default function CheckoutSuccess() {
                                                         onClick={() =>
                                                             copyKey(key.code)
                                                         }
-                                                        className="shrink-0 sm:self-stretch rounded-lg bg-white px-5 py-3 text-sm font-semibold text-black transition hover:bg-white/90"
+                                                        className="cursor-pointer shrink-0 sm:self-stretch rounded-lg bg-white px-5 py-3 text-sm font-semibold text-black transition hover:bg-white/90"
                                                     >
                                                         {copiedKey === key.code
                                                             ? 'Copied!'
@@ -494,7 +494,7 @@ export default function CheckoutSuccess() {
                             onClick={() =>
                                 router.push('/')
                             }
-                            className="w-full sm:w-auto rounded-lg bg-white px-6 py-3 text-sm font-semibold text-black transition hover:bg-white/90"
+                            className="cursor-pointer w-full sm:w-auto rounded-lg bg-white px-6 py-3 text-sm font-semibold text-black transition hover:bg-white/90"
                         >
                             Continue shopping
                         </button>
@@ -508,7 +508,7 @@ export default function CheckoutSuccess() {
                                     )}`
                                 )
                             }
-                            className="w-full sm:w-auto rounded-lg border border-neutral-700 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/5"
+                            className="cursor-pointer w-full sm:w-auto rounded-lg border border-neutral-700 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/5"
                         >
                             View order
                         </button>
