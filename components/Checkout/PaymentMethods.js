@@ -2,29 +2,37 @@
 import { memo } from "react"
 import Image from "next/image"
 import StepCard from "./StepCard"
-import { policy } from "@/data/legal/policyConfig"
-import { describeRule } from "@/lib/fees"
 
-function PaymentMethods({ options, selectedId, onSelect, currency }) {
+function PaymentMethods({ options, serverOptions, selectedId, onSelect }) {
     return (
         <StepCard step={2} title="Payment method">
             <fieldset>
                 <legend className="sr-only">Choose how to pay</legend>
                 <div className="space-y-3">
                     {options.map((o) => {
+                        const server = serverOptions?.[o.id]
+                        // Until the list loads, don't block anything; the server still enforces it.
+                        const available = server ? server.available : true
                         const checked = selectedId === o.id
-                        const fee = policy.fees.serviceFeeEnabled ? describeRule(policy.payments.methods[o.feeMethod], currency) : null
+                        const feeLabel = server?.fee?.label
+
                         return (
                             <label
                                 key={o.id}
-                                className={`flex cursor-pointer items-center gap-4 rounded-xl border px-4 py-3 transition ${checked ? "border-blue-500 bg-blue-500/10" : "border-white/10 bg-[#1b1b1b] hover:border-white/25"
-                                    }`}
+                                className={`flex items-center gap-4 rounded-xl border px-4 py-3 transition ${
+                                    !available
+                                        ? "cursor-not-allowed border-white/5 bg-[#1b1b1b] opacity-50"
+                                        : checked
+                                          ? "cursor-pointer border-blue-500 bg-blue-500/10"
+                                          : "cursor-pointer border-white/10 bg-[#1b1b1b] hover:border-white/25"
+                                }`}
                             >
                                 <input
                                     type="radio"
                                     name="paymentMethod"
                                     value={o.id}
                                     checked={checked}
+                                    disabled={!available}
                                     onChange={() => onSelect(o.id)}
                                     className="peer sr-only"
                                 />
@@ -36,12 +44,12 @@ function PaymentMethods({ options, selectedId, onSelect, currency }) {
 
                                 <span className="min-w-0 flex-1">
                                     <span className="block truncate text-sm font-medium text-white">{o.name}</span>
-                                    <span className="block truncate text-xs text-gray-500">{o.hint}</span>
+                                    <span className="block truncate text-xs text-gray-500">{available ? o.hint : server?.unavailableReason}</span>
                                 </span>
 
-                                {fee && (
-                                    <span className={`shrink-0 text-xs ${fee === "No fee" ? "text-green-400" : "text-gray-400"}`}>
-                                        {fee === "No fee" ? fee : `Fee ${fee}`}
+                                {available && feeLabel && (
+                                    <span className={`shrink-0 text-xs ${feeLabel === "No fee" ? "text-green-400" : "text-gray-400"}`}>
+                                        {feeLabel === "No fee" ? feeLabel : `Fee ${feeLabel}`}
                                     </span>
                                 )}
                             </label>

@@ -1,87 +1,86 @@
 // components/Checkout/OrderSummary.js
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/router"
 import { LuLock, LuMail } from "react-icons/lu"
 import { useAuth } from "@/context/AuthContext"
-import { apiFetch } from "@/lib/api"
-import { calcServiceFee } from "@/lib/fees"
-import { policy } from "@/data/legal/policyConfig"
+import { checkoutRequest } from "@/lib/checkoutApi"
 import useCurrency from "@/hook/useCurrency"
+import useCheckoutQuote from "@/hook/useCheckoutQuote"
 import { useCheckoutPayment } from "@/hook/useCheckoutPayment"
 import CartLine from "./CartLine"
 import CouponBox from "./CouponBox"
 
-export default function OrderSummary({ cartItems, option, onRemove, onIncrease, onDecrease }) {
+export default function OrderSummary({ cartItems, option, currency, onRemove, onIncrease, onDecrease }) {
     const router = useRouter()
     const { jwt, user } = useAuth()
-    const { symbol, code } = useCurrency()
-    // Charge the currency the buyer is SHOWN. The old code always sent "INR" while displaying other symbols.
-    const currency = code || "INR"
+    const { symbol } = useCurrency()
 
-    const { pay, loading, error, setError } = useCheckoutPayment({ option, jwt, user })
-    const [applied, setApplied] = useState(null)
+    const [couponCode, setCouponCode] = useState(null)
+    const [couponNotice, setCouponNotice] = useState("")
     const [agreed, setAgreed] = useState(false)
     const [consentError, setConsentError] = useState(false)
     const consentRef = useRef(null)
 
+    const { quote, loading: quoting, error: quoteError, refresh } = useCheckoutQuote({
+        jwt,
+        cartItems,
+        currency,
+        couponCode,
+        paymentMethod: option.id,
+    })
+
+    const { pay, loading, error, setError } = useCheckoutPayment({ option, jwt, user, onQuoteChanged: refresh })
+
+    // The coupon stopped being valid for this cart (minimum no longer met, expired, ...): drop it and say why.
+    useEffect(() => {
+        if (couponCode && quoteError?.code === "COUPON_INVALID") {
+            setCouponCode(null)
+            setCouponNotice(quoteError.message)
+        }
+    }, [quoteError, couponCode])
+
     const fmt = (minor) => `${symbol} ${(minor / 100).toFixed(2)}`
 
-    // Money is handled in integer minor units, so 0.1 + 0.2 style float errors can never show up.
-    const subtotalMinor = useMemo(
-        () => cartItems.reduce((t, i) => t + Math.round(Number(i.price || 0) * 100) * Number(i.quantity || 0), 0),
-        [cartItems]
-    )
-
-    // A coupon is valid only for the exact subtotal it was applied to. If the cart changes (here, in another
-    // tab, or while the request was in flight) it drops out automatically instead of showing a wrong discount.
-    const coupon = applied && applied.subtotalMinor === subtotalMinor ? applied : null
-    const afterDiscountMinor = coupon ? Math.max(0, coupon.totalMinor) : subtotalMinor
-    const discountMinor = subtotalMinor - afterDiscountMinor
-    const { feeMinor, totalMinor } = useMemo(
-        () => calcServiceFee({ amountMinor: afterDiscountMinor, method: option.feeMethod, currency }),
-        [afterDiscountMinor, option.feeMethod, currency]
-    )
-
-    const items = useMemo(
-        () => cartItems.map((i) => ({ id: i.id, type: i.type || "product", quantity: Number(i.quantity || 1) })),
-        [cartItems]
-    )
-
+    // Validate a coupon by asking the server to price the cart with it. Throws -> CouponBox shows the message.
     const applyCoupon = useCallback(
         async (codeText) => {
             if (!jwt) throw new Error("Please log in to apply a coupon.")
-            if (subtotalMinor <= 0) throw new Error("Your cart total must be greater than zero.")
-            const requested = subtotalMinor
-            const data = await apiFetch("/coupons/apply", {
-                method: "POST",
-                headers: { Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" },
-                body: JSON.stringify({ code: codeText, subtotal: requested / 100 }),
+            await checkoutRequest("/checkout/quote", {
+                jwt,
+                body: {
+                    items: cartItems.map((i) => ({ id: i.id, type: i.type || "product", quantity: Number(i.quantity || 1) })),
+                    currency,
+                    couponCode: codeText,
+                    paymentMethod: option.id,
+                },
             })
-            if (!data?.success || !data?.pricing) throw new Error(data?.message || "Unable to apply coupon.")
-            setApplied({
-                code: data.coupon?.code ?? codeText,
-                subtotalMinor: requested,
-                totalMinor: Math.round(Number(data.pricing.total || 0) * 100),
-            })
+            setCouponNotice("")
+            setCouponCode(codeText)
         },
-        [jwt, subtotalMinor]
+        [jwt, cartItems, currency, option.id]
     )
+
+    const empty = cartItems.length === 0
+    const canPay = !empty && !!quote && !quoting && !loading
 
     const handlePay = () => {
         if (loading) return
         setError("")
         if (!jwt) return router.push(`/sign-in?redirect=${encodeURIComponent(router.asPath)}`)
-        if (!items.length) return setError("Your cart is empty.")
+        if (!quote) return setError(quoteError?.message || "We could not calculate your total. Please try again.")
         if (!agreed) {
             setConsentError(true)
             consentRef.current?.focus()
             return
         }
-        pay({ items, currency, couponCode: coupon?.code, expectedTotalMinor: totalMinor })
+        pay({
+            items: cartItems.map((i) => ({ id: i.id, type: i.type || "product", quantity: Number(i.quantity || 1) })),
+            currency,
+            couponCode: quote.coupon?.code,
+            expectedTotalMinor: quote.totalMinor, // server rejects with 409 if the price moved
+        })
     }
-
-    const empty = cartItems.length === 0
 
     return (
         <aside className="space-y-5 rounded-2xl border border-white/10 bg-[#161616] p-5 sm:p-6">
@@ -107,35 +106,39 @@ export default function OrderSummary({ cartItems, option, onRemove, onIncrease, 
 
             <div className="space-y-4 border-t border-white/10 pt-4 text-sm">
                 <CouponBox
-                    appliedCode={coupon?.code}
-                    notice={applied && !coupon ? "Your cart changed, so please apply the coupon again." : ""}
+                    appliedCode={couponCode}
+                    notice={couponNotice}
                     disabled={loading || empty}
                     onApply={applyCoupon}
-                    onRemove={() => setApplied(null)}
+                    onRemove={() => setCouponCode(null)}
                 />
 
-                <dl className="space-y-2 text-gray-300">
+                <dl className="space-y-2 text-gray-300" aria-busy={quoting}>
                     <div className="flex justify-between">
                         <dt>Subtotal</dt>
-                        <dd>{fmt(subtotalMinor)}</dd>
+                        <dd>{quote ? fmt(quote.subtotalMinor) : "—"}</dd>
                     </div>
-                    {discountMinor > 0 && (
+                    {quote?.discountMinor > 0 && (
                         <div className="flex justify-between text-green-400">
                             <dt>Discount</dt>
-                            <dd>-{fmt(discountMinor)}</dd>
+                            <dd>-{fmt(quote.discountMinor)}</dd>
                         </div>
                     )}
-                    {feeMinor > 0 && (
+                    {quote?.feeMinor > 0 && (
                         <div className="flex justify-between">
-                            <dt>{policy.fees.label}</dt>
-                            <dd>{fmt(feeMinor)}</dd>
+                            <dt>Service fee</dt>
+                            <dd>{fmt(quote.feeMinor)}</dd>
                         </div>
                     )}
                     <div className="flex justify-between border-t border-white/10 pt-3 text-lg font-semibold text-white">
                         <dt>Total</dt>
-                        <dd>{fmt(totalMinor)}</dd>
+                        <dd>{quote ? fmt(quote.totalMinor) : "—"}</dd>
                     </div>
                 </dl>
+
+                {quoteError && quoteError.code !== "COUPON_INVALID" && (
+                    <p role="alert" className="text-xs text-red-400">{quoteError.message}</p>
+                )}
             </div>
 
             <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-gray-400">
@@ -158,9 +161,7 @@ export default function OrderSummary({ cartItems, option, onRemove, onIncrease, 
                     content delivered immediately and understand that revealing my key ends my right to cancel.
                 </span>
             </label>
-            {consentError && (
-                <p role="alert" className="-mt-3 text-xs text-red-400">Please confirm the box above to continue.</p>
-            )}
+            {consentError && <p role="alert" className="-mt-3 text-xs text-red-400">Please confirm the box above to continue.</p>}
 
             {error && (
                 <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>
@@ -169,10 +170,10 @@ export default function OrderSummary({ cartItems, option, onRemove, onIncrease, 
             <button
                 type="button"
                 onClick={handlePay}
-                disabled={loading || empty}
+                disabled={!canPay}
                 className="w-full rounded-xl bg-blue-600 py-3.5 font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-gray-600"
             >
-                {loading ? "Processing…" : `Pay ${fmt(totalMinor)}`}
+                {loading ? "Processing…" : quote ? `Pay ${fmt(quote.totalMinor)}` : "Calculating…"}
             </button>
 
             <ul className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-xs text-gray-500">
