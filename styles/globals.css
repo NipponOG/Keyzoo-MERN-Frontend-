@@ -135,6 +135,14 @@
   --sidebar-ring: oklch(0.708 0 0);
 }
 
+/* Keyzoo Snowfall Toggle */
+:root {
+  --encrivo-snow-toggle-bg: #1e1e1e;
+  --encrivo-snow-toggle-border: #6d3cff;
+  --encrivo-snow-toggle-color: #ffffff;
+  --encrivo-snow-toggle-color-off: #a78bfa;
+}
+
 .script {
   font-family: "Style Script", cursive;
   font-weight: 400;

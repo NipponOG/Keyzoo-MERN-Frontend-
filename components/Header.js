@@ -140,11 +140,14 @@ export default function Header() {
     router.pathname === href || router.pathname.startsWith(`${href}/`);
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-neutral-800 bg-[#1e1e1e] shadow-sm">
+    <header
+      data-snow
+      data-snow-max="14"
+      className="sticky top-0 z-50 w-full border-b border-neutral-800 bg-[#1e1e1e] shadow-sm">
       {/* Top bar */}
       <div className="flex min-h-[72px] items-center justify-between gap-3 px-4 py-3">
         {/* Logo: always rendered (it doesn't depend on auth) and loaded eagerly */}
-        <Link href="/" aria-label="Keyzoo home" className="flex shrink-0 items-center">
+        <Link data-snow data-snow-max="10" href="/" aria-label="Keyzoo home" className="flex shrink-0 items-center">
           <Image src={LOGO_URL} alt="Keyzoo" width={120} height={100} priority />
         </Link>
 
@@ -197,6 +200,8 @@ export default function Header() {
 
       {/* Main navigation: a stacked list on mobile, a row on desktop */}
       <nav
+        data-snow
+        data-snow-max="12"
         id="site-nav"
         aria-label="Main"
         className={`${isNavOpen ? "flex" : "hidden"
@@ -210,8 +215,8 @@ export default function Header() {
               href={href}
               aria-current={active ? "page" : undefined}
               className={`whitespace-nowrap rounded-md py-2.5 transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6d3cff] md:py-0 ${active
-                  ? "text-white underline decoration-[#6d3cff] decoration-2 underline-offset-8"
-                  : "text-white/75"
+                ? "text-white underline decoration-[#6d3cff] decoration-2 underline-offset-8"
+                : "text-white/75"
                 }`}
             >
               {label}

@@ -2,6 +2,9 @@ import '@/styles/globals.css';
 import '@/styles/markdown-editor.css';
 import "leaflet/dist/leaflet.css";
 
+import { Snowfall } from "@encrivolabs/snow/react";
+import { useRouter } from "next/router";
+
 import { Provider } from 'react-redux';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
@@ -58,6 +61,16 @@ function CartLoader({ children }) {
 const WEBSITE_UUID = process.env.NEXT_PUBLIC_TERMLY_WEBSITE_UUID;
 
 export default function MyApp({ Component, pageProps }) {
+
+  const router = useRouter();
+
+  const snowDisabled =
+    router.pathname.startsWith("/admin") ||
+    router.pathname.startsWith("/checkout") ||
+    router.pathname.startsWith("/payment") ||
+    router.pathname === "/maintenance";
+
+  const snowEnabled = !snowDisabled;
 
   const [pageLoading, setPageLoading] = useState(false);
 
@@ -193,6 +206,25 @@ export default function MyApp({ Component, pageProps }) {
                     </main>
                     <Footer />
                   </div>
+                  <Snowfall
+                    enabled={snowEnabled}
+                    density={15000}
+                    maxFlakes={100}
+                    pileHeight={12}
+                    melt={0.04}
+                    cursor={true}
+                    gust={true}
+                    shake={true}
+                    season={{
+                      from: [12, 1],
+                      until: [1, 7],
+                    }}
+                    toggle={{
+                      position: "bottom-right",
+                      offset: 20,
+                    }}
+                    zIndex={60}
+                  />
                 </SkeletonTheme>
               </CartLoader>
             </Provider>
