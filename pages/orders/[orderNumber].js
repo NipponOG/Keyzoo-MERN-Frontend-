@@ -15,6 +15,8 @@ export default function OrderDetailsPage() {
     const [copiedKey, setCopiedKey] = useState("");
 
     const [invoiceDownloading, setInvoiceDownloading] = useState(false);
+    const [cancelling, setCancelling] = useState(false);
+    const [cancelError, setCancelError] = useState("");
 
     const [tickets, setTickets] = useState([]);
     const [ticketsLoading, setTicketsLoading] = useState(true);
@@ -158,6 +160,31 @@ export default function OrderDetailsPage() {
                 "Failed to copy key:",
                 err
             );
+        }
+    };
+
+    const cancelOrder = async () => {
+        if (cancelling || !window.confirm("Cancel this order and refund your payment?")) {
+            return;
+        }
+
+        try {
+            setCancelling(true);
+            setCancelError("");
+
+            const data = await apiFetch(
+                `/orders/my/${encodeURIComponent(order.orderNumber)}/cancel`,
+                {
+                    method: "POST",
+                    headers: { Authorization: `Bearer ${jwt}` },
+                }
+            );
+
+            setOrder(data.order);
+        } catch (err) {
+            setCancelError(err.message || "Unable to cancel this order.");
+        } finally {
+            setCancelling(false);
         }
     };
 
@@ -412,7 +439,7 @@ export default function OrderDetailsPage() {
                         >
                             {order.paymentStatus === "paid"
                                 ? "Payment successful"
-                                : order.paymentStatus}
+                                : order.paymentStatus?.replaceAll("_", " ")}
                         </span>
 
                         <span
@@ -684,6 +711,44 @@ export default function OrderDetailsPage() {
                                 </p>
                             </section>
                         )}
+
+                    {order.refund && (
+                        <section className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-5">
+                            <h2 className="text-base font-semibold">
+                                {order.refund.status === "completed"
+                                    ? "Refund completed"
+                                    : order.refund.status === "delayed"
+                                        ? "Refund delayed"
+                                        : "Refund in progress"}
+                            </h2>
+
+                            <p className="mt-2 text-sm text-white/50">
+                                {order.refund.currency} {Number(order.refund.amount).toLocaleString("en-IN")}{" "}
+                                {order.refund.status === "delayed"
+                                    ? "could not be sent back automatically. Our team has been alerted; raise a ticket if you need help."
+                                    : "is going back to the payment method you used. Banks usually take 5-7 working days to show it."}
+                            </p>
+                        </section>
+                    )}
+
+                    {order.canCancel && (
+                        <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">
+                            <p className="text-sm text-white/50">
+                                Don&apos;t want to wait? You can cancel before your key is delivered and get a full refund.
+                            </p>
+
+                            {cancelError && <p className="mt-2 text-sm text-red-300">{cancelError}</p>}
+
+                            <button
+                                type="button"
+                                onClick={cancelOrder}
+                                disabled={cancelling}
+                                className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-semibold text-red-300 hover:bg-red-500/20 disabled:opacity-60"
+                            >
+                                {cancelling ? "Cancelling..." : "Cancel order and refund"}
+                            </button>
+                        </section>
+                    )}
 
                     {/* Order summary */}
                     <section className="rounded-xl border border-white/10 bg-white/[0.03] p-5">

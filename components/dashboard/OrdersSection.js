@@ -13,6 +13,13 @@ const TONES = {
     completed: { badge: "bg-green-500/15 text-green-400", bar: "bg-green-500" },
     partial: { badge: "bg-yellow-500/15 text-yellow-400", bar: "bg-yellow-500" },
     pending: { badge: "bg-red-500/15 text-red-400", bar: "bg-red-500" },
+    cancelled: { badge: "bg-white/10 text-gray-300", bar: "bg-gray-500" },
+};
+
+const REFUND_LABELS = {
+    refund_pending: ["Refund in progress", "bg-blue-500/15 text-blue-400"],
+    refunded: ["Refunded", "bg-green-500/15 text-green-400"],
+    refund_failed: ["Refund failed", "bg-red-500/15 text-red-400"],
 };
 
 const getPages = (page, total) => {
@@ -52,6 +59,9 @@ const OrderCard = memo(function OrderCard({ order, busy, onAction }) {
     const percentage = required > 0 ? Math.round((assigned / required) * 100) : 0;
     const tone = TONES[order.deliveryStatus] || TONES.pending;
     const button = "rounded-lg px-3 py-2 disabled:opacity-50";
+    const refund = REFUND_LABELS[order.paymentStatus];
+    const cancelled = order.status === "cancelled";
+    const canCancel = !cancelled && !refund;
 
     return (
         <article className="rounded-xl border border-white/10 bg-white/[0.02] p-4 text-sm">
@@ -62,6 +72,7 @@ const OrderCard = memo(function OrderCard({ order, busy, onAction }) {
                 </div>
                 <div className="flex gap-2 text-xs font-medium">
                     {order.manualDeliveryRequired && <span className="rounded-full bg-orange-500/15 px-3 py-1 text-orange-400">⚠ Manual</span>}
+                    {refund && <span className={`rounded-full px-3 py-1 ${refund[1]}`}>{refund[0]}</span>}
                     <span className={`rounded-full px-3 py-1 capitalize ${tone.badge}`}>{order.deliveryStatus}</span>
                 </div>
             </div>
@@ -72,13 +83,21 @@ const OrderCard = memo(function OrderCard({ order, busy, onAction }) {
             <p className="mt-1.5 text-xs text-gray-400">{assigned} of {required} keys delivered ({percentage}%)</p>
 
             <div className="mt-3 flex flex-wrap gap-2">
-                {order.deliveryStatus !== "completed" && (
+                {!cancelled && !refund && order.deliveryStatus !== "completed" && (
                     <button type="button" disabled={busy} onClick={() => onAction("send", order)} className={`${button} bg-green-600 hover:bg-green-700`}>
                         {busy ? "Working..." : "Send Keys"}
                     </button>
                 )}
                 <button type="button" onClick={() => onAction("details", order)} className={`${button} bg-white/10 hover:bg-white/20`}>Details</button>
                 <button type="button" disabled={busy} onClick={() => onAction("resend", order)} className={`${button} bg-white/10 hover:bg-white/20`}>Resend Key</button>
+                {canCancel && (
+                    <button type="button" disabled={busy} onClick={() => onAction("cancel", order)} className={`${button} text-orange-400 hover:bg-orange-500/20`}>
+                        {order.paymentStatus === "paid" || order.paymentReview ? "Cancel & Refund" : "Cancel"}
+                    </button>
+                )}
+                {order.paymentStatus === "refund_failed" && (
+                    <button type="button" disabled={busy} onClick={() => onAction("retry", order)} className={`${button} bg-orange-600 hover:bg-orange-700`}>Retry Refund</button>
+                )}
                 <button type="button" disabled={busy} onClick={() => onAction("delete", order)} className={`${button} ml-auto text-red-400 hover:bg-red-500/20`}>Delete</button>
             </div>
         </article>
@@ -86,9 +105,11 @@ const OrderCard = memo(function OrderCard({ order, busy, onAction }) {
 });
 
 const ACTIONS = {
-    send: { url: "/api/admin/manual-send" },
-    resend: { url: "/api/admin/resend-order", confirm: "Resend keys for order" },
-    delete: { url: "/api/admin/delete-order", confirm: "Permanently delete order" },
+    send: { url: "/admin/manual-send" },
+    resend: { url: "/admin/resend-order", confirm: "Resend keys for order" },
+    delete: { url: "/admin/delete-order", confirm: "Permanently delete order" },
+    cancel: { url: "/admin/cancel-order", confirm: "Cancel (and refund any payment for) order" },
+    retry: { url: (order) => `/admin/refunds/${order.refund?.refundId}/retry`, confirm: "Retry the refund for order" },
 };
 
 function OrdersSection({ stats, refreshStats }) {
@@ -144,20 +165,29 @@ function OrdersSection({ stats, refreshStats }) {
             const action = ACTIONS[type];
             if (action.confirm && !window.confirm(`${action.confirm} ${order.orderNumber}?`)) return;
 
+            const body = { orderId: order._id };
+
+            if (type === "cancel" && order.gameKeysAssigned) {
+                if (!window.confirm("Keys were already delivered to this customer. Refund anyway?")) return;
+                body.allowDelivered = true;
+            }
+
             const setBusy = (on) =>
                 setBusyIds((prev) => {
                     const next = new Set(prev);
-                    on ? next.add(order.id) : next.delete(order.id);
+                    on ? next.add(order._id) : next.delete(order._id);
                     return next;
                 });
 
             try {
                 setBusy(true);
-                await adminFetch(action.url, {
+                const url = typeof action.url === "function" ? action.url(order) : action.url;
+                const result = await adminFetch(url, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ orderId: order.id }),
+                    body: JSON.stringify(body),
                 });
+                if (type === "cancel" || type === "retry") alert(result?.message);
                 if (type !== "resend") await Promise.all([fetchRef.current(), refreshStats()]);
             } catch (error) {
                 console.error(`Order ${type} failed:`, error);
@@ -272,7 +302,7 @@ function OrdersSection({ stats, refreshStats }) {
             ) : (
                 <div className="grid gap-3 xl:grid-cols-2">
                     {orders.map((order) => (
-                        <OrderCard key={order.id} order={order} busy={busyIds.has(order.id)} onAction={onAction} />
+                        <OrderCard key={order._id} order={order} busy={busyIds.has(order._id)} onAction={onAction} />
                     ))}
                 </div>
             )}

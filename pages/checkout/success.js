@@ -220,6 +220,31 @@ export default function CheckoutSuccess() {
         return null;
     }
 
+    // Paid too late, or cancelled: never show "successful" for money being returned.
+    if (order.refund) {
+        return (
+            <main className="min-h-screen text-white px-4 py-16">
+                <div className="max-w-4xl mx-auto rounded-2xl border border-blue-500/20 bg-blue-500/5 p-8 text-center">
+                    <h1 className="text-2xl font-semibold">
+                        This order was cancelled
+                    </h1>
+
+                    <p className="mt-3 text-white/60">
+                        Your payment of {order.refund.currency} {Number(order.refund.amount).toLocaleString('en-IN')} is being refunded to the method you used.
+                    </p>
+
+                    <button
+                        type="button"
+                        onClick={() => router.push(`/orders/${encodeURIComponent(order.orderNumber)}`)}
+                        className="mt-6 rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-black transition hover:bg-white/90"
+                    >
+                        View order
+                    </button>
+                </div>
+            </main>
+        );
+    }
+
     const firstItem =
         order.items?.[0];
 

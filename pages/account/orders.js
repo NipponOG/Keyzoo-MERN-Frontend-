@@ -304,7 +304,7 @@ export default function OrdersPage() {
                                                 {order.paymentStatus ===
                                                     "paid"
                                                     ? "Paid"
-                                                    : order.paymentStatus}
+                                                    : order.paymentStatus?.replaceAll("_", " ")}
                                             </span>
 
                                             <span
