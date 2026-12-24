@@ -2,6 +2,8 @@ import '@/styles/globals.css';
 import '@/styles/markdown-editor.css';
 import "leaflet/dist/leaflet.css";
 
+import HalloweenEffect from "@/components/seasonal-effects/effects/HalloweenEffect";
+// import FluriSnowfall from "@/components/seasonal-effects/effects/FluriSnowfall";
 import { Snowfall } from "@encrivolabs/snow/react";
 import { useRouter } from "next/router";
 
@@ -70,12 +72,82 @@ export default function MyApp({ Component, pageProps }) {
     router.pathname.startsWith("/payment") ||
     router.pathname === "/maintenance";
 
-  const snowEnabled = !snowDisabled;
-
   const [pageLoading, setPageLoading] = useState(false);
 
   const [maintenanceChecked, setMaintenanceChecked] = useState(false);
   const [isMaintenance, setIsMaintenance] = useState(false);
+
+  const [seasonalEffects, setSeasonalEffects] = useState({
+    enabled: false,
+    active: false,
+    effects: [],
+  });
+
+  const snowfallEffect = seasonalEffects.effects.find(
+    (effect) => effect.key === "snowfall"
+  );
+
+  const halloweenEffect = seasonalEffects.effects.find(
+    (effect) => effect.key === "halloween"
+  );
+
+  const halloweenEnabled =
+    !snowDisabled &&
+    seasonalEffects.enabled &&
+    seasonalEffects.active &&
+    Boolean(halloweenEffect);
+
+  const snowfallSettings = snowfallEffect?.settings || {};
+
+  const snowEnabled =
+    !snowDisabled &&
+    seasonalEffects.enabled &&
+    seasonalEffects.active &&
+    Boolean(snowfallEffect);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const fetchSeasonalEffects = async () => {
+      try {
+        const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+        if (!API_URL) return;
+
+        const res = await fetch(
+          `${API_URL}/seasonal-effects`,
+          {
+            cache: "no-store",
+            signal: controller.signal,
+          }
+        );
+
+        if (!res.ok) {
+          throw new Error(
+            `Seasonal effects request failed: ${res.status}`
+          );
+        }
+
+        const response = await res.json();
+
+        setSeasonalEffects({
+          enabled: response?.data?.enabled === true,
+          active: response?.data?.active === true,
+          effects: Array.isArray(response?.data?.effects)
+            ? response.data.effects
+            : [],
+        });
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          console.error("Seasonal effects fetch failed:", error);
+        }
+      }
+    };
+
+    fetchSeasonalEffects();
+
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const handleStart = () => setPageLoading(true);
@@ -206,25 +278,42 @@ export default function MyApp({ Component, pageProps }) {
                     </main>
                     <Footer />
                   </div>
-                  <Snowfall
-                    enabled={snowEnabled}
-                    density={15000}
-                    maxFlakes={100}
-                    pileHeight={12}
-                    melt={0.04}
-                    cursor={true}
-                    gust={true}
-                    shake={true}
-                    season={{
-                      from: [12, 1],
-                      until: [1, 7],
-                    }}
-                    toggle={{
-                      position: "bottom-right",
-                      offset: 20,
-                    }}
-                    zIndex={60}
-                  />
+                  {snowEnabled && (
+                    <Snowfall
+                      enabled={snowEnabled}
+                      density={
+                        Math.max(
+                          1000,
+                          15000 /
+                          Math.max(
+                            0.1,
+                            Number(snowfallSettings.density ?? 100) / 100
+                          )
+                        )
+                      }
+                      maxFlakes={100}
+                      pileHeight={Number(snowfallSettings.pileHeight ?? 12)}
+                      melt={0.04}
+                      cursor={snowfallSettings.cursorMelting !== false}
+                      gust={snowfallSettings.wind !== false}
+                      shake={true}
+                      toggle={{
+                        position: "bottom-right",
+                        offset: 20,
+                      }}
+                      zIndex={60}
+                    />
+                  )}
+
+                  {/* {snowEnabled && (
+                    <FluriSnowfall
+                      enabled={snowEnabled}
+                      settings={snowfallSettings}
+                    />
+                  )} */}
+                  {halloweenEnabled && (
+                    <HalloweenEffect enabled={halloweenEnabled} />
+                  )}
                 </SkeletonTheme>
               </CartLoader>
             </Provider>

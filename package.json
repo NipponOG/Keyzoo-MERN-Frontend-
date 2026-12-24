@@ -16,6 +16,7 @@
     "@emotion/styled": "^11.14.1",
     "@encrivolabs/snow": "^0.1.0",
     "@floating-ui/react": "^0.27.17",
+    "@fluritheme/falling-snow": "^1.0.0",
     "@headlessui/react": "^2.2.7",
     "@heroicons/react": "^2.2.0",
     "@hugeicons/core-free-icons": "^4.3.5",
