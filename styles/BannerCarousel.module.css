@@ -108,11 +108,15 @@
     height: 100%;
     object-fit: cover;
     pointer-events: none;
-    transition: transform 1.2s var(--ease);
+    backface-visibility: hidden;
+    transition: transform .8s var(--ease), opacity .4s ease;
 }
 
-.slide:hover .art {
-    transform: scale(1.05);
+/* only on devices with a real mouse, so the zoom doesn't stick after a tap */
+@media (hover: hover) {
+    .slide:hover .art {
+        transform: scale(1.05);
+    }
 }
 
 .content {

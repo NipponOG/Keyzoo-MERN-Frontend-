@@ -271,7 +271,7 @@ export default function TimeSeriesChart({
                                 role="tab"
                                 aria-selected={range === r.id}
                                 onClick={() => setRange(r.id)}
-                                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${range === r.id ? `${accent} text-white` : "text-gray-400 hover:text-white"
+                                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${range === r.id ? `${accent} text-white` : "text-gray-400 hover:text-white"
                                     }`}
                             >
                                 {r.label}
