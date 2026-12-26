@@ -1,72 +1,77 @@
 // components/ContactSection.js
-import React from "react";
-import ContactCard from "./ContactCard";
-
 import BusinessIcon from "@/public/contact/BusinessIcon";
 import LegalIcon from "@/public/contact/LegalIcon";
 import TalentIcon from "@/public/contact/TalentIcon";
 
+// NEXT_PUBLIC_* values are filled in at build time, so this can live outside the component
+const CONTACTS = [
+  {
+    title: "Business Development",
+    text: "Questions about our business, partnerships or anything commercial.",
+    email: process.env.NEXT_PUBLIC_BUSINESS_EMAIL,
+    Icon: BusinessIcon,
+  },
+  {
+    title: "Legal Department",
+    text: "Clarification or help with any legal matter.",
+    email: process.env.NEXT_PUBLIC_LEGAL_EMAIL,
+    Icon: LegalIcon,
+  },
+  {
+    title: "Talent Team",
+    text: "Looking for a new opportunity? Our Talent team can help.",
+    email: process.env.NEXT_PUBLIC_TALENT_EMAIL,
+    Icon: TalentIcon,
+  },
+];
+
+const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
+
+// A gradient looks like the old blurred circle but is much cheaper to paint than a CSS blur filter
+const GLOW = { background: "radial-gradient(60% 50% at 50% 0%, rgba(126, 34, 206, 0.35), transparent 70%)" };
+
 export default function ContactSection() {
   return (
-    <section className="bg-black text-white flex justify-center items-center min-h-screen py-16 px-4 sm:px-6 md:px-8 lg:px-12">
-      {/* centered spotlight */}
-      <div className="relative w-full">
-        <div className="absolute left-1/2 transform -translate-x-1/2 -top-12 sm:-top-16 w-[400px] sm:w-[500px] md:w-[620px] h-[400px] sm:h-[500px] md:h-[620px] rounded-full bg-purple-900/50 blur-[120px] sm:blur-[160px] pointer-events-none" />
+    <section style={GLOW} className="flex min-h-screen items-center bg-black px-4 py-16 text-white sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-6xl">
+        <header className="mx-auto mb-12 max-w-xl text-center">
+          <h1 className="text-4xl font-bold tracking-tight md:text-5xl">Contact Us</h1>
+          <p className="mt-3 text-gray-400">Need help or have a suggestion? Send us an email.</p>
+        </header>
 
-        <div className="max-w-6xl mx-auto relative z-10">
-          {/* Header */}
-          <div className="text-center mb-12 px-4">
-            <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold">
-              Contact Us
-            </h1>
-            <p className="text-gray-400 mt-3 text-sm sm:text-base md:text-lg">
-              Need any help? Or got a suggestion? Drop us an email!
-            </p>
-          </div>
+        <ul className="grid gap-5 md:grid-cols-3">
+          {CONTACTS.map(({ title, text, email, Icon }) => (
+            <li key={title} className="flex flex-col rounded-2xl border border-white/10 bg-white/[0.03] p-6 transition-colors hover:border-purple-500/50 hover:bg-white/[0.06]">
+              <div aria-hidden="true" className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-purple-500/15 text-purple-300 [&>*]:h-7 [&>*]:w-7">
+                <Icon />
+              </div>
+              <h2 className="text-lg font-semibold">{title}</h2>
+              <p className="mb-5 mt-2 text-sm leading-6 text-gray-400">{text}</p>
+              {email ? (
+                <a href={`mailto:${email}`} className="mt-auto break-all text-sm font-medium text-purple-300 hover:underline">
+                  {email}
+                </a>
+              ) : (
+                <span className="mt-auto text-sm text-gray-500">Email not available</span>
+              )}
+            </li>
+          ))}
+        </ul>
 
-          {/* Cards */}
-          <div className="grid gap-6 sm:gap-8 md:gap-10 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 px-2">
-            <ContactCard
-              Icon={BusinessIcon}
-              title="Business Development"
-              email={process.env.NEXT_PUBLIC_BUSINESS_EMAIL || "N/A"}
+        {SUPPORT_EMAIL && (
+          <div className="mt-8 flex flex-col items-center gap-4 rounded-2xl border border-purple-500/30 bg-purple-500/10 p-6 text-center sm:flex-row sm:justify-between sm:text-left">
+            <div>
+              <h2 className="text-xl font-semibold">Issues with a purchase?</h2>
+              <p className="mt-1 text-sm text-gray-400">The quickest way to resolve it is to create a ticket.</p>
+            </div>
+            <a
+              href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Purchase issue")}&body=${encodeURIComponent("Order ID:\nWhat went wrong:\n")}`}
+              className="shrink-0 rounded-lg bg-white px-6 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-purple-100"
             >
-              For all questions or information regarding our business, kindly
-              reach out to us at the following contact information:
-            </ContactCard>
-
-            <ContactCard
-              Icon={LegalIcon}
-              title="Legal Department"
-              email={process.env.NEXT_PUBLIC_LEGAL_EMAIL || "N/A"}
-            >
-              For clarification or assistance with any legal matters, our team
-              of experts is available to assist you. Please contact them at:
-            </ContactCard>
-
-            <ContactCard
-              Icon={TalentIcon}
-              title="Talent Team"
-              email={process.env.NEXT_PUBLIC_TALENT_EMAIL || "N/A"}
-            >
-              Are you seeking a new employment opportunity? Our Talent team is
-              available to assist you. Please contact them at:
-            </ContactCard>
+              Email support
+            </a>
           </div>
-
-          {/* Purchase Issue Section */}
-          <div className="mt-16 sm:mt-20 text-center px-4">
-            <h2 className="text-xl sm:text-2xl font-semibold mb-2">
-              Issues With Purchase?
-            </h2>
-            <p className="text-gray-400 mb-6 text-sm sm:text-base">
-              The best way to resolve it quickly is to create a ticket.
-            </p>
-            <button onClick={()=> window.location.href = `mailto:${process.env.NEXT_PUBLIC_CONTACT_EMAIL}`} className="px-6 py-2 text-sm sm:text-base rounded-full border border-gray-700 bg-[#4444444d] text-white cursor-pointer hover:bg-transparent hover:border-white transition">
-              Mail us at
-            </button>
-          </div>
-        </div>
+        )}
       </div>
     </section>
   );
