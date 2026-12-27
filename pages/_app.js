@@ -297,10 +297,11 @@ export default function MyApp({ Component, pageProps }) {
                       cursor={snowfallSettings.cursorMelting !== false}
                       gust={snowfallSettings.wind !== false}
                       shake={true}
-                      toggle={{
-                        position: "bottom-right",
-                        offset: 20,
-                      }}
+                      // toggle={{
+                      //   position: "bottom-right",
+                      //   offset: 20,
+                      // }}
+                      toggle={false}
                       zIndex={60}
                     />
                   )}

@@ -147,7 +147,7 @@ export default function Header() {
       {/* Top bar */}
       <div className="flex min-h-[72px] items-center justify-between gap-3 px-4 py-3">
         {/* Logo: always rendered (it doesn't depend on auth) and loaded eagerly */}
-        <Link data-snow data-snow-max="10" href="/" aria-label="Keyzoo home" className="flex shrink-0 items-center">
+        <Link data-snow-ignore data-snow-max="10" href="/" aria-label="Keyzoo home" className="flex shrink-0 items-center">
           <Image src={LOGO_URL} alt="Keyzoo" width={120} height={100} priority />
         </Link>
 
