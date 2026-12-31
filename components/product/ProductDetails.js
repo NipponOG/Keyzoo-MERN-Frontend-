@@ -39,7 +39,7 @@ const Markdown = memo(function Markdown({ children }) {
 /*  Description                                                                */
 /* -------------------------------------------------------------------------- */
 
-const COLLAPSED_HEIGHT = 260;
+const COLLAPSED_HEIGHT = 360;
 
 export function ProductDescription({ product }) {
     const [expanded, setExpanded] = useState(false);
@@ -66,8 +66,8 @@ export function ProductDescription({ product }) {
                 style={clamped ? { maxHeight: COLLAPSED_HEIGHT } : undefined}
                 className={clamped ? "overflow-hidden" : ""}
             >
-                <h2 className="mb-3 text-lg font-bold lg:mb-4 lg:text-xl">Product description</h2>
-                <div className="mb-5 text-lg font-semibold">{product.title}</div>
+                {/* <h2 className="mb-3 text-lg font-bold lg:mb-4 lg:text-xl">Product description</h2> */}
+                {/* <div className="mb-5 text-lg font-semibold">{product.title}</div> */}
 
                 {tags.length > 0 && (
                     <div className="flex flex-wrap gap-3">
@@ -107,11 +107,11 @@ export function ProductDescription({ product }) {
                 )}
             </div>
 
-            {clamped && canExpand && (
+            {/* {clamped && canExpand && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-12 h-28 bg-gradient-to-t  to-transparent from-[#171717]" />
-            )}
+            )} */}
 
-            {canExpand && (
+            {/* {canExpand && (
                 <button
                     type="button"
                     onClick={() => setExpanded((e) => !e)}
@@ -120,7 +120,7 @@ export function ProductDescription({ product }) {
                 >
                     {expanded ? "Read less" : "Read more"}
                 </button>
-            )}
+            )} */}
         </section>
     );
 }
