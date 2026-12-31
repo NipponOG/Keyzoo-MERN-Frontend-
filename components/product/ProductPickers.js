@@ -66,7 +66,7 @@ export function RegionSelector({ currentRegion, options, onSelect }) {
                 >
                     <span className="flex items-center gap-3">
                         <RegionFlag region={currentRegion} />
-                        <span>{currentRegion}</span>
+                        <span className="capitalize">{currentRegion}</span>
                     </span>
                     <svg
                         className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`}
@@ -116,7 +116,7 @@ export function RegionSelector({ currentRegion, options, onSelect }) {
                                                 close();
                                                 if (!selected) onSelect(o);
                                             }}
-                                            className={`flex w-full items-center gap-3 px-4 py-3 text-left text-sm uppercase transition disabled:cursor-not-allowed disabled:opacity-40 ${selected
+                                            className={`flex w-full items-center gap-3 px-4 py-3 text-left text-sm capitalize transition disabled:cursor-not-allowed disabled:opacity-40 ${selected
                                                     ? "bg-[#6b3bfc] text-white"
                                                     : "hover:bg-white/5"
                                                 }`}
@@ -193,9 +193,9 @@ export function EditionPicker({ editions, currentTitle, symbol, onSelect, onPref
                                             : "border-gray-200 bg-white hover:border-purple-400 dark:border-[#2e2e2e] dark:bg-[#1a1a1a]"
                                     }`}
                             >
-                                <div className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
+                                <div className="flex flex-wrap items-center gap-x-2 text-sm font-semibold capitalize">
                                     <HoverCard title={edition.var_title}>
-                                        <span className="line-clamp-2">{edition.var_title}</span>
+                                        <span className="line-clamp-2 text-black">{edition.var_title}</span>
                                     </HoverCard>
                                     {isCurrent && edition.available && (
                                         <span className="text-xs text-green-600 dark:text-green-400">(Current)</span>

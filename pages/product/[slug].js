@@ -1940,7 +1940,7 @@ export default function ProductPage({ product, variations }) {
       icon: <SpriteIcon id="green-tick" />,
       text: (
         <>
-          Can be activated in <strong>{product.region}</strong>
+          Can be activated in <strong className="capitalize">{product.region}</strong>
         </>
       ),
       label: "Check Restrictions",
@@ -1951,7 +1951,7 @@ export default function ProductPage({ product, variations }) {
       icon: <SpriteIcon id="blue-globe" />,
       text: (
         <>
-          Region: <strong>{product.region}</strong>
+          Region: <strong className="capitalize">{product.region}</strong>
         </>
       ),
       label: "Check Region",
@@ -1962,7 +1962,7 @@ export default function ProductPage({ product, variations }) {
       icon: <PlatformIcon product={product} />,
       text: (
         <>
-          Platform: <strong>{product.platform}</strong>
+          Platform: <strong className="capitalize">{product.platform}</strong>
         </>
       ),
       label: "Activation Guide",
@@ -1973,7 +1973,7 @@ export default function ProductPage({ product, variations }) {
       icon: <SpriteIcon id="screen-check" />,
       text: (
         <>
-          Works on: <strong>{product.workPlatform}</strong>
+          Works on: <strong className="capitalize">{product.workPlatform}</strong>
         </>
       ),
       label: hasRequirements(product) ? "System Requirements" : null,
@@ -2072,7 +2072,7 @@ export default function ProductPage({ product, variations }) {
                     ))}
                     <StarHalf className="h-5 w-5 fill-current" />
                   </span>
-                  <span className="text-gray-900 dark:text-white">{product.rating} Ratings</span>
+                  <span className="text-gray-900 text-white">{product.rating} Ratings</span>
                 </div>
               )}
             </div>
