@@ -21,7 +21,7 @@ export default function ProductSpecifications({ product, facts, languages }) {
   return (
     <section id="specifications" aria-labelledby="specifications-title" className="scroll-mt-28">
       <h2 id="specifications-title" className="mb-4 text-xl font-semibold">Other details</h2>
-      <div className="space-y-6 rounded-xl border border-white/[0.08] bg-[#1A1820] p-5">
+      <div className="space-y-6 rounded-xl border border-white/[0.08] bg-[#1A1A1A] p-5">
         {rows.length > 0 && (
           <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 xl:grid-cols-4">
             {rows.map(([label, value]) => (

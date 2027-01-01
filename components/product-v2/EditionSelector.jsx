@@ -20,7 +20,7 @@ export default function EditionSelector({ editions, current, symbol, onSelect, o
             aria-pressed={active}
             onClick={() => !active && onSelect(e.slug)}
             onMouseEnter={() => !active && onPrefetch(e.slug)}
-            className={`overflow-hidden rounded-lg border bg-[#1A1820] text-left transition-colors motion-reduce:transition-none ${FOCUS} ${active ? "border-[#814DE5] ring-1 ring-[#814DE5]" : "border-white/[0.08] hover:border-white/25"}`}
+            className={`overflow-hidden rounded-lg border bg-[#1A1A1A] text-left transition-colors motion-reduce:transition-none ${FOCUS} ${active ? "border-[#814DE5] ring-1 ring-[#814DE5]" : "border-white/[0.08] hover:border-white/25"}`}
           >
             <span className="flex items-center justify-between gap-2 bg-[#22202A] px-3 py-3 text-sm font-medium">
               <span className="min-w-0">{e.var_title}</span>

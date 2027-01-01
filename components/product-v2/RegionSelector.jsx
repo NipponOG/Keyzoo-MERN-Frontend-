@@ -22,7 +22,7 @@ export default function RegionSelector({ current, options, variants, symbol, res
               const next = options.find((o) => o.region === e.target.value);
               if (next?.slug) onSelect(next.slug);
             }}
-            className={`h-12 w-full appearance-none rounded-lg border border-white/[0.14] bg-[#1A1820] px-4 pr-10 text-sm capitalize ${FOCUS}`}
+            className={`h-12 w-full appearance-none rounded-lg border border-white/[0.14] bg-[#1A1A1A] px-4 pr-10 text-sm capitalize ${FOCUS}`}
           >
             {!selected && <option value="">Choose a region</option>}
             {options.map((o) => <option key={o.region} value={o.region} disabled={o.disabled}>{o.region}</option>)}
@@ -37,7 +37,7 @@ export default function RegionSelector({ current, options, variants, symbol, res
       </div>
 
       {showAll && (
-        <ul className="mt-3 divide-y divide-white/[0.08] rounded-lg border border-white/[0.08] bg-[#1A1820] text-sm">
+        <ul className="mt-3 divide-y divide-white/[0.08] rounded-lg border border-white/[0.08] bg-[#1A1A1A] text-sm">
           {variants.map((v) => (
             <li key={v.slug}>
               <Link href={`/product/${v.slug}`} scroll={false} className={`flex justify-between gap-4 px-4 py-3 hover:bg-white/5 ${FOCUS}`}>

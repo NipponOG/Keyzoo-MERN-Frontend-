@@ -18,7 +18,7 @@ const PurchaseCard = forwardRef(function PurchaseCard(
 
   return (
     <div ref={ref} aria-busy={busy} className={`space-y-4 ${busy ? "animate-pulse motion-reduce:animate-none" : ""}`}>
-      <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#1A1820]">
+      <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#1A1A1A]">
         {plusPrice && (
           <div className="bg-gradient-to-b from-[#31214F] to-[#241B38] p-4">
             <p className="text-xs text-[#D6C5FA]">
@@ -58,7 +58,7 @@ const PurchaseCard = forwardRef(function PurchaseCard(
         <p className="border-t border-white/[0.08] px-4 py-3 text-right text-xs text-[#777380]">Price not final</p>
       </div>
 
-      <ul className="grid grid-cols-3 divide-x divide-white/[0.08] rounded-xl border border-white/[0.08] bg-[#1A1820]">
+      <ul className="grid grid-cols-3 divide-x divide-white/[0.08] rounded-xl border border-white/[0.08] bg-[#1A1A1A]">
         {TRUST.map(([Icon, label, hint]) => (
           <li key={label} title={hint} className="flex flex-col items-center gap-2 px-2 py-3 text-center text-xs">
             <Icon className="h-5 w-5 text-[#A983F5]" aria-hidden="true" />{label}
@@ -73,7 +73,7 @@ export default PurchaseCard;
 
 export function StickyBuyBar({ show, title, offer, symbol, available, onAdd, onBuy, buying }) {
   return (
-    <div className={`fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-[#1A1820] p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] ${show ? "" : "lg:hidden"}`}>
+    <div className={`fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-[#1A1A1A] p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] ${show ? "" : "lg:hidden"}`}>
       <div className="mx-auto flex max-w-[1360px] items-center gap-3">
         <p className="hidden min-w-0 flex-1 truncate font-medium lg:block">{title}</p>
         <div className="min-w-0">

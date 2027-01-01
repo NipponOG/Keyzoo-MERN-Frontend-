@@ -2266,7 +2266,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Head from "next/head";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/router";
-import { Onest } from "next/font/google";
 import { useDispatch } from "react-redux";
 import { toast } from "sonner";
 import useCurrency from "@/hook/useCurrency";
@@ -2279,17 +2278,15 @@ import EditionSelector from "@/components/product-v2/EditionSelector";
 import RegionSelector from "@/components/product-v2/RegionSelector";
 import RegionConfirm from "@/components/product-v2/RegionConfirm";
 import PurchaseCard, { StickyBuyBar } from "@/components/product-v2/PurchaseCard";
-import SellerOffers from "@/components/product-v2/SellerOffers";
+// import SellerOffers from "@/components/product-v2/SellerOffers";
 import ProductDescription from "@/components/product-v2/ProductDescription";
 import ProductSpecifications from "@/components/product-v2/ProductSpecifications";
-import ActivationGuide from "@/components/product-v2/ActivationGuide";
+// import ActivationGuide from "@/components/product-v2/ActivationGuide";
 import SystemRequirements from "@/components/product-v2/SystemRequirements";
 
 // Below the fold: split into separate chunks, still server rendered for SEO
 const ProductReviews = dynamic(() => import("@/components/product-v2/ProductReviews"));
 const RelatedProducts = dynamic(() => import("@/components/product-v2/RelatedProducts"));
-
-const onest = Onest({ subsets: ["latin"], display: "swap" });
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://keyzoo.com").replace(/\/$/, "");
@@ -2496,8 +2493,7 @@ function ProductView({ product, variations, offers: rawOffers, reviews, reviewSu
         <script key="product-jsonld" type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       </Head>
 
-      <div className={`${onest.className} text-white`}>
-      <div className="min-h-screen bg-[#111015] px-4 pb-28 pt-4 lg:px-6 lg:pt-6">
+      <div className="min-h-screen px-4 pb-28 pt-4 lg:px-6 lg:pt-6">
         <div className="mx-auto max-w-[1360px]">
           <ProductBreadcrumbs product={product} />
 
@@ -2534,11 +2530,11 @@ function ProductView({ product, variations, offers: rawOffers, reviews, reviewSu
                 <RegionSelector current={product.region} options={regionOptions} variants={variants} symbol={symbol} restricted={restricted} onSelect={goTo} />
                 <EditionSelector editions={editions} current={product.var_title} symbol={symbol} onSelect={goTo} onPrefetch={prefetch} />
               </div>
-              <SellerOffers offers={offers} selectedId={offer.id} bestId={best.id} symbol={symbol} onSelect={(o) => setOfferId(o.id)} onAdd={(o) => purchase("add", o)} />
+              {/* <SellerOffers offers={offers} selectedId={offer.id} bestId={best.id} symbol={symbol} onSelect={(o) => setOfferId(o.id)} onAdd={(o) => purchase("add", o)} /> */}
               <ProductDescription product={product} />
               <ProductSpecifications product={product} facts={facts} languages={languages} />
               <div>
-                <ActivationGuide product={product} restricted={restricted} />
+                {/* <ActivationGuide product={product} restricted={restricted} /> */}
                 <SystemRequirements product={product} />
                 <ProductReviews data={reviewData} writeHref={product.reviewUrl} />
                 <RelatedProducts products={related} symbol={symbol} />
@@ -2561,7 +2557,6 @@ function ProductView({ product, variations, offers: rawOffers, reviews, reviewSu
           run(next.type, next.offer);
         }}
       />
-      </div>
     </>
   );
 }

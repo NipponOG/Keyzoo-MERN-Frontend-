@@ -45,7 +45,7 @@ export default function ProductDescription({ product }) {
   return (
     <section id="product-description" aria-labelledby="description-title" className="scroll-mt-28">
       <h2 id="description-title" className="mb-4 text-xl font-semibold">Product description</h2>
-      <div className="space-y-8 rounded-xl border border-white/[0.08] bg-[#1A1820] p-5">
+      <div className="space-y-8 rounded-xl border border-white/[0.08] bg-[#1A1A1A] p-5">
         <div>
           <h3 className="text-lg font-semibold">{product.title}</h3>
           {toList(product.genres ?? product.genre).length > 0 && (
@@ -58,7 +58,7 @@ export default function ProductDescription({ product }) {
           <div>
             <div id="description-body" ref={body} className="relative max-w-[90ch] overflow-hidden leading-7 text-[#A5A1AE]" style={{ maxHeight: long && !open ? LIMIT : undefined }}>
               <RichDescription product={product} />
-              {long && !open && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#1A1820] to-transparent" />}
+              {long && !open && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#1a1a1a] to-transparent" />}
             </div>
             {long && (
               <button type="button" aria-expanded={open} aria-controls="description-body" onClick={() => setOpen((o) => !o)} className={`${BTN_GHOST} mt-3 px-4 py-2 text-sm`}>

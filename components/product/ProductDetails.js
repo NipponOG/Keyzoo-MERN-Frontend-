@@ -59,7 +59,7 @@ export function ProductDescription({ product }) {
     return (
         <section
             id="product-description"
-            className={`${CARD} ${SECTION} relative scroll-mt-28 p-3 text-xs lg:p-4 lg:text-sm`}
+            className={`${CARD} ${SECTION} bg-[#1A1A1A] relative scroll-mt-28 p-3 text-xs lg:p-4 lg:text-sm`}
         >
             <div
                 ref={bodyRef}
@@ -173,12 +173,12 @@ export function SystemRequirements({ product }) {
     return (
         <section
             id="system-requirements"
-            className={`${CARD} ${SECTION} scroll-mt-28 p-4 text-xs lg:p-6 lg:text-sm`}
+            className={`${CARD} ${SECTION} bg-[#1A1820] scroll-mt-28 p-4 text-xs lg:p-6 lg:text-sm`}
         >
             {product.workPlatform && (
                 <div className="mb-5 flex items-center gap-2">
-                    <span className={`text-[14px] ${MUTED}`}>System:</span>
-                    <span className="rounded-[20px] bg-gray-100 px-2 py-1.5 text-[14px] font-medium dark:bg-[#2f2f2f] lg:px-3">
+                    <span className={`text-[14px]`}>System:</span>
+                    <span className="capitalize rounded-[20px] bg-[#2f2f2f]/80 px-2 py-1.5 text-[14px] font-medium lg:px-3">
                         {product.workPlatform}
                     </span>
                 </div>

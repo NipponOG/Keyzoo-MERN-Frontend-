@@ -1,6 +1,6 @@
 // Shared styles and helpers for the product page components.
 
-export const CARD = "rounded-2xl border bg-[#22202A] text-white border-white/10";
+export const CARD = "rounded-2xl border bg-[#1a1a1a] text-white border-white/10";
 
 // vertical rhythm + max width for full-width page sections
 export const SECTION = "mx-auto mt-4 w-full max-w-[1500px] lg:mt-6";

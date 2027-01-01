@@ -17,7 +17,7 @@ export function Stars({ value, className = "h-4 w-4" }) {
 function Fact({ icon: Icon, label, value, href, link }) {
   return (
     <li className="flex items-center gap-3">
-      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-[#1A1820] sm:h-14 sm:w-14">
+      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-[#1A1A1A] sm:h-14 sm:w-14">
         <Icon className="h-6 w-6 text-[#A983F5]" aria-hidden="true" />
       </span>
       <span className="min-w-0 text-sm">
