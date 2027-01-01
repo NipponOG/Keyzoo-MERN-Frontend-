@@ -104,7 +104,7 @@ export default function ProductGallery({ media, title }) {
                     onClick={() => { setZoomed(false); setIndex(i); }}
                     aria-label={m.type === "image" ? `Show image ${i + 1}` : "Show trailer"}
                     aria-current={i === index}
-                    className={`relative aspect-video w-24 shrink-0 overflow-hidden rounded-md border-2 bg-black first:ml-auto last:mr-auto ${FOCUS} ${i === index ? "border-[#814DE5]" : "border-transparent opacity-60 hover:opacity-100"}`}
+                    className={`relative aspect-video w-24 shrink-0 overflow-hidden rounded-md border-2 bg-black first:ml-auto last:mr-auto ${FOCUS} ${i === index ? "border-[#1a1a1a]" : "border-transparent opacity-60 hover:opacity-100"}`}
                   >
                     {m.type === "image" && <Picture src={m.src} alt="" fill sizes="96px" className="object-cover" />}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
